@@ -380,8 +380,8 @@ module pixel_art::nft {
     public fun create_test_metadata(): NFTMetadata {
         let attributes = vector::empty<NFTAttribute>();
         let properties = NFTProperties {
-            canvas_size: string::utf8(b"24x24"),
-            total_pixels: string::utf8(b"576"),
+            canvas_size: string::utf8(b"5x5"),
+            total_pixels: string::utf8(b"25"),
             contributors_count: string::utf8(b"1"),
             completion_time: string::utf8(b"1000000"),
             pixel_hash: string::utf8(b"abcd1234"),

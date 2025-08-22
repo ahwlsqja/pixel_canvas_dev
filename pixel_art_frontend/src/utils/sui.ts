@@ -2,8 +2,8 @@ import { Transaction } from '@mysten/sui/transactions'
 import { PaintAction, BidAction, CreateCanvasAction } from '@/types'
 
 // Package ID would be set after deployment - Updated with your deployed package
-export const PACKAGE_ID = import.meta.env.VITE_PACKAGE_ID || '0x85102a5dcdf102dba6422665f8320bf6b97a782fc3565ee3511c8b2717dc7282'
-export const FACTORY_ID = import.meta.env.VITE_FACTORY_ID || '0x54549d74d1f9d2a037b4a80ecc4f3941fc0b13856f059602c1ffde5d0b161085'
+export const PACKAGE_ID = import.meta.env.VITE_PACKAGE_ID || '0x5cf7ca9964a2be7c42c4645bb3c2b63df1fe5c3f62dfef7a46f08772d0ba241b'
+export const FACTORY_ID = import.meta.env.VITE_FACTORY_ID || '0x45e2120fe338dc8aac2bdb82d88af5a171f35fc5155557a98cbecd74130d7ad1'
 
 // Helper functions for Sui transactions
 
@@ -121,8 +121,8 @@ export const getTimeRemaining = (endTime: number): string => {
   return `${hours}h ${minutes}m`
 }
 
-// Constants
-export const CANVAS_SIZE = 24
-export const TOTAL_PIXELS = CANVAS_SIZE * CANVAS_SIZE
+// Constants - Updated to match contract changes
+export const CANVAS_SIZE = 5
+export const TOTAL_PIXELS = CANVAS_SIZE * CANVAS_SIZE // 25 pixels
 export const COOLDOWN_MS = 10000 // 10 seconds
 export const CREATE_FEE = 100000000 // 0.1 SUI in MIST

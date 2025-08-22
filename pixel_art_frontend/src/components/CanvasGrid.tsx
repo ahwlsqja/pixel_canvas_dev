@@ -17,7 +17,7 @@ interface CanvasGridProps {
   readOnly?: boolean
 }
 
-const CANVAS_SIZE = 24
+const CANVAS_SIZE = 5
 const PIXEL_COLORS = [
   '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
   '#FFA500', '#800080', '#FFC0CB', '#A52A2A', '#808080', '#000000',
@@ -34,7 +34,7 @@ const CanvasGrid = forwardRef<{ fetchCanvasData: () => void }, CanvasGridProps>(
   const account = useCurrentAccount()
   const client = useSuiClient()
   const [canvas, setCanvas] = useState<Pixel[][]>(() => {
-    // Initialize 24x24 grid
+    // Initialize 5x5 grid
     return Array(CANVAS_SIZE).fill(null).map((_, y) =>
       Array(CANVAS_SIZE).fill(null).map((_, x) => ({
         x,
