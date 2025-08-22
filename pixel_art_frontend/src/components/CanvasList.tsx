@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useSuiClient } from '@mysten/dapp-kit'
-import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS } from '@/utils/sui'
+import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE } from '@/utils/sui'
 
 interface Canvas {
   id: string
@@ -93,7 +93,7 @@ export default function CanvasList() {
               // Generate preview colors from pixel data
               const colors = fields.colors || []
               const previewColors = []
-              for (let i = 0; i < 8; i++) {
+              for (let i = 0; i < TOTAL_PIXELS; i++) {
                 const colorValue = colors[i] || 0
                 previewColors.push(colorValue === 0 ? '#374151' : numberToColor(colorValue))
               }
@@ -280,13 +280,13 @@ export default function CanvasList() {
             >
               {/* Preview */}
               <div className="relative">
-                <div className="grid grid-cols-8 grid-rows-8 h-48 bg-gray-800">
-                  {Array(64).fill(null).map((_, index) => (
+                <div className="grid grid-cols-5 grid-rows-5 h-48 bg-gray-800">
+                  {Array(TOTAL_PIXELS).fill(null).map((_, index) => (
                     <div
                       key={index}
                       className="border border-gray-700/30"
                       style={{
-                        backgroundColor: canvas.previewColors[index % canvas.previewColors.length]
+                        backgroundColor: canvas.previewColors[index] || '#374151'
                       }}
                     />
                   ))}
