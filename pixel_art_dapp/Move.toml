@@ -1,0 +1,15 @@
+[package]
+name = "pixel_art_dapp"
+version = "1.0.0"
+edition = "2024.beta"
+authors = ["Pixel Art DAO Team"]
+
+[dependencies]
+Sui = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "framework/testnet" }
+
+[addresses]
+pixel_art = "0x0"
+
+[dev-dependencies]
+
+[dev-addresses]

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(chmod:*)",
+      "Bash(rm:*)",
+      "WebFetch(domain:sdk.mystenlabs.com)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
