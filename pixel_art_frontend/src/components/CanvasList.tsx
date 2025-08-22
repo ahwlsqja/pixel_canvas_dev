@@ -10,6 +10,7 @@ interface Canvas {
   timeLeft: string
   status: 'active' | 'completed' | 'auctioning'
   previewColors: string[]
+  previewImage?: string
   highestBid?: string
 }
 
@@ -22,7 +23,8 @@ const mockCanvases: Canvas[] = [
     contributors: 1,
     timeLeft: 'Active',
     status: 'active',
-    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080']
+    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080'],
+    previewImage: '/images/pixel-punk1.svg'
   },
   {
     id: '#001',
@@ -32,7 +34,8 @@ const mockCanvases: Canvas[] = [
     contributors: 42,
     timeLeft: '23h 45m',
     status: 'active',
-    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080']
+    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080'],
+    previewImage: '/images/pixel-punk2.svg'
   },
   {
     id: '#002',
@@ -43,6 +46,7 @@ const mockCanvases: Canvas[] = [
     timeLeft: 'Completed',
     status: 'auctioning',
     previewColors: ['#32CD32', '#1E90FF', '#FFD700', '#DC143C', '#FF6347', '#800080', '#FFC0CB', '#A52A2A'],
+    previewImage: '/images/pixel-punk3.svg',
     highestBid: '12.5 SUI'
   },
   {
@@ -53,7 +57,8 @@ const mockCanvases: Canvas[] = [
     contributors: 28,
     timeLeft: '2d 14h',
     status: 'active',
-    previewColors: ['#FF00FF', '#00FFFF', '#FFD700', '#32CD32', '#FF0000', '#0000FF', '#FFA500', '#800080']
+    previewColors: ['#FF00FF', '#00FFFF', '#FFD700', '#32CD32', '#FF0000', '#0000FF', '#FFA500', '#800080'],
+    previewImage: '/images/pixel-punk4.svg'
   },
   {
     id: '#004',
@@ -63,7 +68,8 @@ const mockCanvases: Canvas[] = [
     contributors: 89,
     timeLeft: 'Sold',
     status: 'completed',
-    previewColors: ['#800080', '#FF6347', '#32CD32', '#1E90FF', '#FFD700', '#DC143C', '#FFC0CB', '#A52A2A']
+    previewColors: ['#800080', '#FF6347', '#32CD32', '#1E90FF', '#FFD700', '#DC143C', '#FFC0CB', '#A52A2A'],
+    previewImage: '/images/pixel-punk5.svg'
   }
 ]
 
@@ -145,17 +151,27 @@ export default function CanvasList() {
             >
               {/* Preview */}
               <div className="relative">
-                <div className="grid grid-cols-8 grid-rows-8 h-48 bg-gray-800">
-                  {Array(64).fill(null).map((_, index) => (
-                    <div
-                      key={index}
-                      className="border border-gray-700/30"
-                      style={{
-                        backgroundColor: canvas.previewColors[index % canvas.previewColors.length]
-                      }}
+                {canvas.previewImage ? (
+                  <div className="h-48 bg-gray-800 overflow-hidden">
+                    <img 
+                      src={canvas.previewImage} 
+                      alt={canvas.title}
+                      className="w-full h-full object-cover"
                     />
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-8 grid-rows-8 h-48 bg-gray-800">
+                    {Array(64).fill(null).map((_, index) => (
+                      <div
+                        key={index}
+                        className="border border-gray-700/30"
+                        style={{
+                          backgroundColor: canvas.previewColors[index % canvas.previewColors.length]
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
                 
                 {/* Status Badge */}
                 <div className={`absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-medium border ${getStatusBadge(canvas.status)}`}>
