@@ -14,18 +14,18 @@ export default function BrowsePage() {
         <div className="mb-8">
           <div className="flex justify-center">
             <div className="bg-gray-800/50 backdrop-blur-sm rounded-lg p-1 border border-gray-700">
-              <button className="px-6 py-3 rounded-md bg-sui-light-blue text-white shadow-lg">
+              <span className="px-6 py-3 rounded-md bg-sui-light-blue text-white shadow-lg">
                 All Canvases
-              </button>
-              <button className="px-6 py-3 rounded-md text-gray-400 hover:text-white hover:bg-gray-700/50 transition-all duration-200">
+              </span>
+              <span className="px-6 py-3 rounded-md text-gray-400">
                 In Progress
-              </button>
-              <button className="px-6 py-3 rounded-md text-gray-400 hover:text-white hover:bg-gray-700/50 transition-all duration-200">
+              </span>
+              <span className="px-6 py-3 rounded-md text-gray-400">
                 Completed
-              </button>
-              <button className="px-6 py-3 rounded-md text-gray-400 hover:text-white hover:bg-gray-700/50 transition-all duration-200">
+              </span>
+              <span className="px-6 py-3 rounded-md text-gray-400">
                 In Auction
-              </button>
+              </span>
             </div>
           </div>
         </div>

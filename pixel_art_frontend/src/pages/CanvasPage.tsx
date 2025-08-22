@@ -29,7 +29,7 @@ export default function CanvasPage() {
     // Check if clicking the same pixel - toggle selection
     if (selectedPixel?.x === x && selectedPixel?.y === y) {
       setSelectedPixel(null)
-      toast.info(`Pixel (${x}, ${y}) deselected.`)
+      toast.success(`Pixel (${x}, ${y}) deselected.`)
     } else {
       // Select new pixel
       setSelectedPixel({ x, y })
