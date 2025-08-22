@@ -3,7 +3,8 @@
     "allow": [
       "Bash(chmod:*)",
       "Bash(rm:*)",
-      "WebFetch(domain:sdk.mystenlabs.com)"
+      "WebFetch(domain:sdk.mystenlabs.com)",
+      "Bash(npm install:*)"
     ],
     "deny": [],
     "ask": []

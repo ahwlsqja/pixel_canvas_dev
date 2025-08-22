@@ -211,6 +211,11 @@ button {
   color: white;
 }
 
+.nav a.active {
+  color: var(--sui-light-blue);
+  border-bottom: 2px solid var(--sui-light-blue);
+}
+
 /* Hero styles */
 .hero {
   position: relative;

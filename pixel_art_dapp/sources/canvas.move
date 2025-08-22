@@ -87,7 +87,7 @@ module pixel_art::canvas {
     }
 
     /// 캔버스 생성 및 공유를 한 번에 처리
-    public fun create_and_share_canvas(
+    public entry fun create_and_share_canvas(
         title: String,
         description: String,
         proposer: address,
@@ -101,7 +101,7 @@ module pixel_art::canvas {
     // ===== 픽셀 칠하기 =====
 
     /// 픽셀 칠하기 메인 함수
-    public fun paint_pixel(
+    public entry fun paint_pixel(
         canvas: &mut Canvas,
         x: u8,
         y: u8,
@@ -181,7 +181,7 @@ module pixel_art::canvas {
     // ===== 경매 관련 =====
 
     /// 입찰하기
-    public fun place_bid(
+    public entry fun place_bid(
         canvas: &mut Canvas,
         bid_coin: sui::coin::Coin<sui::sui::SUI>,
         clock: &Clock,
@@ -196,7 +196,7 @@ module pixel_art::canvas {
     }
 
     /// 경매 정산
-    public fun settle_auction(
+    public entry fun settle_auction(
         canvas: &mut Canvas,
         clock: &Clock,
         ctx: &mut TxContext

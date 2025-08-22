@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 interface Canvas {
   id: string
@@ -13,6 +14,16 @@ interface Canvas {
 }
 
 const mockCanvases: Canvas[] = [
+  {
+    id: '0xc86e49b5577fb87dea5f99a69faa3f634cf474c4618cd674c46537e272aeeecd',
+    title: 'Test Canvas',
+    creator: '0x2c3d...34e4',
+    progress: 1,
+    contributors: 1,
+    timeLeft: 'Active',
+    status: 'active',
+    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080']
+  },
   {
     id: '#001',
     title: 'Cosmic Voyage',
@@ -127,9 +138,10 @@ export default function CanvasList() {
         {/* Canvas Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredCanvases.map((canvas) => (
-            <div
+            <Link
               key={canvas.id}
-              className="bg-gray-900/50 border border-gray-700 rounded-lg overflow-hidden hover:border-sui-light-blue/50 transition-all duration-200 group cursor-pointer"
+              to={`/canvas/${canvas.id}`}
+              className="bg-gray-900/50 border border-gray-700 rounded-lg overflow-hidden hover:border-sui-light-blue/50 transition-all duration-200 group cursor-pointer block"
             >
               {/* Preview */}
               <div className="relative">
@@ -214,7 +226,7 @@ export default function CanvasList() {
                   )}
                 </div>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
 

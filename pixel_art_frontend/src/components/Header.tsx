@@ -1,19 +1,23 @@
 import { useCurrentAccount, useDisconnectWallet, ConnectButton } from '@mysten/dapp-kit'
+import { Link, useLocation } from 'react-router-dom'
 
 export default function Header() {
   const account = useCurrentAccount()
   const { mutate: disconnect } = useDisconnectWallet()
+  const location = useLocation()
 
   const formatAddress = (address: string) => {
     return `${address.slice(0, 6)}...${address.slice(-4)}`
   }
+
+  const isActive = (path: string) => location.pathname === path
 
   return (
     <header className="header">
       <div className="container">
         <div className="header-content">
           {/* Logo and Brand */}
-          <div className="logo">
+          <Link to="/" className="logo">
             <div className="logo-icon">
               🎨
             </div>
@@ -21,14 +25,34 @@ export default function Header() {
               <h1 style={{fontSize: '1.25rem', fontWeight: 'bold', color: 'white', margin: 0}}>Pixel Art DApp</h1>
               <p style={{fontSize: '0.875rem', color: '#9CA3AF', margin: 0}}>Collaborative Canvas on Sui</p>
             </div>
-          </div>
+          </Link>
 
           {/* Navigation Links */}
           <nav className="nav">
-            <a href="#create">Create</a>
-            <a href="#browse">Browse</a>
-            <a href="#marketplace">Marketplace</a>
-            <a href="#docs">Docs</a>
+            <Link 
+              to="/create" 
+              className={isActive('/create') ? 'active' : ''}
+            >
+              Create
+            </Link>
+            <Link 
+              to="/browse" 
+              className={isActive('/browse') ? 'active' : ''}
+            >
+              Browse
+            </Link>
+            <Link 
+              to="/auction" 
+              className={isActive('/auction') ? 'active' : ''}
+            >
+              Auction
+            </Link>
+            <Link 
+              to="/leaderboard" 
+              className={isActive('/leaderboard') ? 'active' : ''}
+            >
+              Leaderboard
+            </Link>
           </nav>
 
           {/* Wallet Connection */}

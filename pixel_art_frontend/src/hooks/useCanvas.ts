@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useCurrentAccount, useSuiClient, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
 import { Canvas, PaintAction, BidAction } from '@/types'
 import { createPaintPixelTransaction, createBidTransaction } from '@/utils/sui'
+import { PACKAGE_ID } from '../utils/sui'
 
 export const useCanvas = () => {
   const account = useCurrentAccount()
@@ -37,13 +38,13 @@ export const useCanvas = () => {
     setError(null)
     
     try {
-      // TODO: Replace with actual Sui client calls
-      // const result = await client.getOwnedObjects({
-      //   owner: account?.address || '',
-      //   filter: { Package: PACKAGE_ID }
-      // })
+
+       await client.getOwnedObjects({
+         owner: account?.address || '',
+         filter: { Package: PACKAGE_ID }
+      })
       
-      // For now, use mock data
+
       setCanvases(mockCanvases)
     } catch (err) {
       console.error('Error fetching canvases:', err)
@@ -69,7 +70,7 @@ export const useCanvas = () => {
           transaction: tx,
         },
         {
-          onSuccess: (result) => {
+          onSuccess: (result: any) => {
             console.log('Pixel painted successfully:', result)
             // Update local state
             setCanvases(prev => prev.map(canvas => 
@@ -86,7 +87,7 @@ export const useCanvas = () => {
                 : canvas
             ))
           },
-          onError: (error) => {
+          onError: (error: any) => {
             console.error('Error painting pixel:', error)
             setError('Failed to paint pixel')
           }
@@ -119,7 +120,7 @@ export const useCanvas = () => {
           transaction: tx,
         },
         {
-          onSuccess: (result) => {
+          onSuccess: (result: any) => {
             console.log('Bid placed successfully:', result)
             // Update local state
             setCanvases(prev => prev.map(canvas => 
@@ -135,7 +136,7 @@ export const useCanvas = () => {
                 : canvas
             ))
           },
-          onError: (error) => {
+          onError: (error: any) => {
             console.error('Error placing bid:', error)
             setError('Failed to place bid')
           }

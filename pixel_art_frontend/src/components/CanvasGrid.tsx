@@ -8,6 +8,13 @@ interface Pixel {
   painted: boolean
 }
 
+interface CanvasGridProps {
+  onPixelClick?: (x: number, y: number) => void
+  isPainting?: boolean
+  selectedColor?: string
+  readOnly?: boolean
+}
+
 const CANVAS_SIZE = 24
 const PIXEL_COLORS = [
   '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
@@ -15,7 +22,7 @@ const PIXEL_COLORS = [
   '#FFFFFF', '#FF6347', '#32CD32', '#1E90FF', '#FFD700', '#DC143C'
 ]
 
-export default function CanvasGrid() {
+export default function CanvasGrid({ onPixelClick, selectedColor: propSelectedColor, readOnly = false }: CanvasGridProps) {
   const account = useCurrentAccount()
   const [canvas, setCanvas] = useState<Pixel[][]>(() => {
     // Initialize 24x24 grid
@@ -28,11 +35,21 @@ export default function CanvasGrid() {
       }))
     )
   })
-  const [selectedColor, setSelectedColor] = useState(PIXEL_COLORS[0])
+  const [selectedColor, setSelectedColor] = useState(propSelectedColor || PIXEL_COLORS[0])
   const [isDrawing, setIsDrawing] = useState(false)
   const [completionProgress, setCompletionProgress] = useState(0)
 
+  // Use prop color if provided
+  const currentColor = propSelectedColor || selectedColor
+
   const paintPixel = useCallback((x: number, y: number) => {
+    if (readOnly) return
+    
+    if (onPixelClick) {
+      onPixelClick(x, y)
+      return
+    }
+
     if (!account) {
       alert('Please connect your wallet to start painting!')
       return
@@ -43,7 +60,7 @@ export default function CanvasGrid() {
       if (!newCanvas[y][x].painted) {
         newCanvas[y][x] = {
           ...newCanvas[y][x],
-          color: selectedColor,
+          color: currentColor,
           painted: true
         }
         
@@ -54,15 +71,16 @@ export default function CanvasGrid() {
       }
       return newCanvas
     })
-  }, [account, selectedColor])
+  }, [account, currentColor, onPixelClick, readOnly])
 
   const handleMouseDown = (x: number, y: number) => {
+    if (readOnly) return
     setIsDrawing(true)
     paintPixel(x, y)
   }
 
   const handleMouseEnter = (x: number, y: number) => {
-    if (isDrawing) {
+    if (isDrawing && !readOnly) {
       paintPixel(x, y)
     }
   }
@@ -121,28 +139,29 @@ export default function CanvasGrid() {
           </div>
 
           {/* Controls */}
-          <div className="lg:w-80">
-            <div className="bg-gray-900/50 border border-gray-700 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-white mb-4">Paint Tools</h3>
-              
-              {/* Color Palette */}
-              <div className="mb-6">
-                <label className="block text-sm text-gray-300 mb-3">Choose Color</label>
-                <div className="grid grid-cols-6 gap-2">
-                  {PIXEL_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      className={`w-8 h-8 rounded-md border-2 transition-all duration-200 ${
-                        selectedColor === color 
-                          ? 'border-white shadow-lg scale-110' 
-                          : 'border-gray-600 hover:border-gray-400'
-                      }`}
-                      style={{ backgroundColor: color }}
-                      onClick={() => setSelectedColor(color)}
-                    />
-                  ))}
+          {!onPixelClick && (
+            <div className="lg:w-80">
+              <div className="bg-gray-900/50 border border-gray-700 rounded-lg p-6">
+                <h3 className="text-lg font-semibold text-white mb-4">Paint Tools</h3>
+                
+                {/* Color Palette */}
+                <div className="mb-6">
+                  <label className="block text-sm text-gray-300 mb-3">Choose Color</label>
+                  <div className="grid grid-cols-6 gap-2">
+                    {PIXEL_COLORS.map((color) => (
+                      <button
+                        key={color}
+                        className={`w-8 h-8 rounded-md border-2 transition-all duration-200 ${
+                          selectedColor === color 
+                            ? 'border-white shadow-lg scale-110' 
+                            : 'border-gray-600 hover:border-gray-400'
+                        }`}
+                        style={{ backgroundColor: color }}
+                        onClick={() => setSelectedColor(color)}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
 
               {/* Canvas Info */}
               <div className="mb-6 space-y-3">
@@ -179,9 +198,10 @@ export default function CanvasGrid() {
                 <button className="w-full border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white font-semibold py-3 rounded-lg transition-all duration-200">
                   Save Progress
                 </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
