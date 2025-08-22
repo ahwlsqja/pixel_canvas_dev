@@ -19,7 +19,7 @@ module pixel_art::auction {
     const EAuctionAlreadySettled: u64 = 4;
 
     // ===== 상수 =====
-    const AUCTION_DURATION_MS: u64 = 86400000; // 24시간
+    const AUCTION_DURATION_MS: u64 = 60000; // 1분
 
     // ===== 경매 구조체 =====
     

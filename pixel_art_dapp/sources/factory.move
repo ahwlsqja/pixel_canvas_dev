@@ -1,9 +1,7 @@
 /// 캔버스 팩토리 관리 모듈
 module pixel_art::factory {
-    use std::string;
-    use sui::object::{Self, UID};
-    use sui::tx_context::{Self, TxContext};
-    use sui::transfer;
+    use sui::object;
+    use sui::tx_context;
     use sui::coin::{Self, Coin};
     use sui::sui::SUI;
     use sui::clock::Clock;
@@ -11,13 +9,12 @@ module pixel_art::factory {
     use pixel_art::economics;
 
     // ===== 에러 코드 =====
-    const EInsufficientPayment: u64 = 0;
 
     // ===== 팩토리 싱글톤 =====
     
     /// 캔버스 팩토리 - 전체 시스템 관리
     public struct Factory has key {
-        id: UID,
+        id: object::UID,
         /// 플랫폼 수수료 보관
         treasury: Coin<SUI>,
         /// 생성된 총 캔버스 수
