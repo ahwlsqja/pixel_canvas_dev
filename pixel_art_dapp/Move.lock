@@ -2,7 +2,7 @@
 
 [move]
 version = 3
-manifest_digest = "C3357B247009657E8925A77A9C9A5798DF5682075102A78E2A7744F768BEA30E"
+manifest_digest = "D2AA64CBEEF7CB3B4E8C070EA767A456A709B24D50B6F0FE5E02C8BDB57BC955"
 deps_digest = "F8BBB0CCB2491CA29A3DF03D6F92277A4F3574266507ACD77214D37ECA3F3082"
 dependencies = [
   { id = "Sui", name = "Sui" },
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [move.toolchain-version]
-compiler-version = "1.51.2"
+compiler-version = "1.53.1"
 edition = "2024.beta"
 flavor = "sui"
 
@@ -29,6 +29,6 @@ flavor = "sui"
 
 [env.testnet]
 chain-id = "4c78adac"
-original-published-id = "0xe99eb1a06f8e1de8260eaac2b11aaaa1dc6c7338c141b222f2b5d27a4aa1d74d"
-latest-published-id = "0xe99eb1a06f8e1de8260eaac2b11aaaa1dc6c7338c141b222f2b5d27a4aa1d74d"
+original-published-id = "0x7e143f39ef0798df7bd1a1278eaaa71c053f88b0d4c5f0605e5055108b2d7b37"
+latest-published-id = "0x7e143f39ef0798df7bd1a1278eaaa71c053f88b0d4c5f0605e5055108b2d7b37"
 published-version = "1"

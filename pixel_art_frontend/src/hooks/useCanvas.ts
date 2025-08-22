@@ -20,7 +20,7 @@ export const useCanvas = () => {
       description: 'A journey through space',
       creator: '0x1234...5678',
       proposer: '0x1234...5678',
-      colors: new Array(25).fill(0),
+      colors: new Array(64).fill(0),
       pixelCount: 13,
       contributors: {
         '0x1234...5678': 150,

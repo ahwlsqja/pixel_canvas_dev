@@ -42,8 +42,8 @@ module pixel_art::display {
         );
 
         // 추가 속성들
-        display::add(&mut display_obj, string::utf8(b"canvas_size"), string::utf8(b"24x24"));
-        display::add(&mut display_obj, string::utf8(b"total_pixels"), string::utf8(b"576"));
+        display::add(&mut display_obj, string::utf8(b"canvas_size"), string::utf8(b"8x8"));
+        display::add(&mut display_obj, string::utf8(b"total_pixels"), string::utf8(b"64"));
         display::add(&mut display_obj, string::utf8(b"pixel_count"), string::utf8(b"{pixel_count}"));
         display::add(&mut display_obj, string::utf8(b"completion_status"), string::utf8(b"{is_completed}"));
         display::add(&mut display_obj, string::utf8(b"canvas_id"), string::utf8(b"{id}"));

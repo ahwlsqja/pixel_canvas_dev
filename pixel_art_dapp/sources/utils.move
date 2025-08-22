@@ -11,8 +11,8 @@ module pixel_art::utils {
     const EPixelAlreadyPainted: u64 = 2;
 
     // ===== 상수 =====
-    const CANVAS_SIZE: u32 = 5;
-    const TOTAL_PIXELS: u32 = 25; 
+    const CANVAS_SIZE: u32 = 8;
+    const TOTAL_PIXELS: u32 = 64; 
     const COOLDOWN_MS: u64 = 10000; // 10초
 
     // ===== 좌표 및 인덱스 변환 =====

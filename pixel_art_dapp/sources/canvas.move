@@ -28,7 +28,7 @@ module pixel_art::canvas {
         description: String,
         /// 캔버스 제안자
         proposer: address,
-        /// 픽셀 색상 배열 (25개)
+        /// 픽셀 색상 배열 (64)
         colors: vector<u32>,
         /// 칠해진 픽셀 수
         pixel_count: u32,
@@ -480,8 +480,8 @@ module pixel_art::canvas {
         ctx: &mut TxContext
     ): Canvas {
         let mut canvas = create_test_canvas(title, proposer, ctx);
-        canvas.colors = utils::create_test_colors(25);
-        canvas.pixel_count = 25;
+        canvas.colors = utils::create_test_colors(64);
+        canvas.pixel_count = 64;
         canvas.is_completed = true;
         canvas.completion_time = option::some(utils::test_timestamp());
         canvas.auction = option::some(auction::create_test_auction(utils::test_timestamp(), ctx));

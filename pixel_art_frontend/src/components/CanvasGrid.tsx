@@ -17,7 +17,7 @@ interface CanvasGridProps {
   readOnly?: boolean
 }
 
-const CANVAS_SIZE = 5
+const CANVAS_SIZE = 8
 const PIXEL_COLORS = [
   '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
   '#FFA500', '#800080', '#FFC0CB', '#A52A2A', '#808080', '#000000',
