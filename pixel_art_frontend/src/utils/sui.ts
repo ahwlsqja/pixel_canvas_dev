@@ -122,7 +122,7 @@ export const getTimeRemaining = (endTime: number): string => {
 }
 
 // Constants - Updated to match contract changes
-export const CANVAS_SIZE = 5
-export const TOTAL_PIXELS = CANVAS_SIZE * CANVAS_SIZE // 25 pixels
+export const CANVAS_SIZE = 8
+export const TOTAL_PIXELS = CANVAS_SIZE * CANVAS_SIZE // 64 pixels
 export const COOLDOWN_MS = 10000 // 10 seconds
 export const CREATE_FEE = 100000000 // 0.1 SUI in MIST

@@ -287,7 +287,7 @@ module pixel_art::economics {
         amount: u64
     ): ContributorPayment {
         ContributorPayment {
-            contributor,
+            contributor, 
             pixel_count: pixels,
             amount,
         }

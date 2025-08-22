@@ -254,7 +254,7 @@ export default function CanvasPage() {
                 </div>
                 <div>
                   <span className="text-gray-400">Progress:</span>
-                  <span className="text-white ml-2">1/25 pixels</span>
+                  <span className="text-white ml-2">1/64 pixels</span>
                 </div>
                 <div>
                   <span className="text-gray-400">Contributors:</span>

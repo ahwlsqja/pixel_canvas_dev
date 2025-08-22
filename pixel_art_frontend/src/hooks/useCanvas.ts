@@ -78,8 +78,8 @@ export const useCanvas = () => {
                 ? {
                     ...canvas,
                     colors: canvas.colors.map((color, index) => {
-                      const x = index % 5
-                      const y = Math.floor(index / 5)
+                      const x = index % 8
+                      const y = Math.floor(index / 8)
                       return x === action.x && y === action.y ? action.color : color
                     }),
                     pixelCount: canvas.pixelCount + 1

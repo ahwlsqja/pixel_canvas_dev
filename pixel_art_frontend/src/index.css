@@ -121,8 +121,8 @@ button {
 /* Pixel grid styling */
 .pixel-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(5, 1fr);
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
   gap: 1px;
   background-color: #374151;
   border: 2px solid #4b5563;
