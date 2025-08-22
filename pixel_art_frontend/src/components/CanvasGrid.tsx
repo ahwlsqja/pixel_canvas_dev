@@ -14,7 +14,6 @@ interface CanvasGridProps {
   isPainting?: boolean
   selectedColor?: string
   selectedPixel?: {x: number, y: number} | null
-  selectedPixels?: {x: number, y: number, color: string}[]
   readOnly?: boolean
 }
 
@@ -30,7 +29,6 @@ const CanvasGrid = forwardRef<{ fetchCanvasData: () => void }, CanvasGridProps>(
   onPixelClick, 
   selectedColor: propSelectedColor, 
   selectedPixel,
-  selectedPixels = [],
   readOnly = false 
 }, ref) {
   const account = useCurrentAccount()
@@ -193,19 +191,15 @@ const CanvasGrid = forwardRef<{ fetchCanvasData: () => void }, CanvasGridProps>(
                         ? 'selected' 
                         : ''
                     } ${
-                      selectedPixels.some(p => p.x === x && p.y === y) && !pixel.painted
+                      selectedPixel?.x === x && selectedPixel?.y === y && !pixel.painted
                         ? 'preview'
                         : ''
                     }`}
                     style={{ 
-                      backgroundColor: (() => {
-                        const batchPixel = selectedPixels.find(p => p.x === x && p.y === y)
-                        if (batchPixel && !pixel.painted) {
-                          return batchPixel.color
-                        }
-                        return pixel.color
-                      })(),
-                      opacity: selectedPixels.some(p => p.x === x && p.y === y) && !pixel.painted ? 0.8 : 1
+                      backgroundColor: selectedPixel?.x === x && selectedPixel?.y === y && !pixel.painted
+                        ? currentColor
+                        : pixel.color,
+                      opacity: selectedPixel?.x === x && selectedPixel?.y === y && !pixel.painted ? 0.8 : 1
                     }}
                     onMouseDown={() => handleMouseDown(x, y)}
                     onMouseEnter={() => handleMouseEnter(x, y)}

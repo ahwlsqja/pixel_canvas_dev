@@ -12,7 +12,7 @@ export default function CanvasPage() {
   
   const [selectedColor, setSelectedColor] = useState('#ff0000')
   const [isPainting, setIsPainting] = useState(false)
-  const [selectedPixels, setSelectedPixels] = useState<{x: number, y: number, color: string}[]>([])
+// Remove batch selection - using only selectedPixel now
   const [selectedPixel, setSelectedPixel] = useState<{x: number, y: number} | null>(null)
   const [canPaint, setCanPaint] = useState(true)
   const [cooldownEnd, setCooldownEnd] = useState<number | null>(null)
@@ -26,16 +26,14 @@ export default function CanvasPage() {
   ]
 
   const handlePixelClick = (x: number, y: number) => {
-    // 픽셀 선택만 하고 트랜잭션은 발생시키지 않음
-    setSelectedPixel({ x, y })
-    
-    // Add to batch if not already selected
-    const isAlreadySelected = selectedPixels.some(p => p.x === x && p.y === y)
-    if (!isAlreadySelected) {
-      setSelectedPixels(prev => [...prev, { x, y, color: selectedColor }])
-      toast.success(`Pixel (${x}, ${y}) added to batch. ${selectedPixels.length + 1} pixel(s) selected.`)
+    // Check if clicking the same pixel - toggle selection
+    if (selectedPixel?.x === x && selectedPixel?.y === y) {
+      setSelectedPixel(null)
+      toast.info(`Pixel (${x}, ${y}) deselected.`)
     } else {
-      toast.info(`Pixel (${x}, ${y}) already in batch.`)
+      // Select new pixel
+      setSelectedPixel({ x, y })
+      toast.success(`Pixel (${x}, ${y}) selected. Click "Paint Pixel" to confirm.`)
     }
   }
 
@@ -84,8 +82,8 @@ export default function CanvasPage() {
   }, [account, canvasId, client])
 
   const handlePaintPixel = async () => {
-    if (!account || !canvasId || selectedPixels.length === 0) {
-      toast.error('Please connect your wallet and select at least one pixel')
+    if (!account || !canvasId || !selectedPixel) {
+      toast.error('Please connect your wallet and select a pixel')
       return
     }
     
@@ -102,24 +100,19 @@ export default function CanvasPage() {
     try {
       const tx = new Transaction()
       
-      // Convert hex color to number
+      // Convert hex color to number for the selected pixel
       const colorNum = parseInt(selectedColor.replace('#', ''), 16)
       
-      // Paint all selected pixels in batch
-      for (const pixel of selectedPixels) {
-        const pixelColorNum = parseInt(pixel.color.replace('#', ''), 16)
-        
-        tx.moveCall({
-          target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::paint_pixel`,
-          arguments: [
-            tx.object(canvasId),
-            tx.pure.u8(pixel.x),
-            tx.pure.u8(pixel.y),
-            tx.pure.u32(pixelColorNum),
-            tx.object('0x6'), // Clock object
-          ],
-        })
-      }
+      tx.moveCall({
+        target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::paint_pixel`,
+        arguments: [
+          tx.object(canvasId),
+          tx.pure.u8(selectedPixel.x),
+          tx.pure.u8(selectedPixel.y),
+          tx.pure.u32(colorNum),
+          tx.object('0x6'), // Clock object
+        ],
+      })
 
       signAndExecute(
         {
@@ -127,10 +120,9 @@ export default function CanvasPage() {
         },
         {
           onSuccess: (result: any) => {
-            console.log('Pixels painted successfully:', result)
-            toast.success(`${selectedPixels.length} pixel(s) painted successfully!`)
+            console.log('Pixel painted successfully:', result)
+            toast.success('Pixel painted successfully!')
             setSelectedPixel(null) // 선택 해제
-            setSelectedPixels([]) // 배치 초기화
             // Refresh canvas data
             if (canvasGridRef.current) {
               canvasGridRef.current.fetchCanvasData()
@@ -171,7 +163,6 @@ export default function CanvasPage() {
                 isPainting={isPainting}
                 selectedColor={selectedColor}
                 selectedPixel={selectedPixel}
-                selectedPixels={selectedPixels}
               />
             </div>
           </div>
@@ -206,45 +197,6 @@ export default function CanvasPage() {
               </div>
             </div>
 
-            {/* Batch Pixels */}
-            <div className="glass-panel p-6 rounded-2xl">
-              <h3 className="text-white font-bold mb-4">Pixel Batch ({selectedPixels.length})</h3>
-              {selectedPixels.length > 0 ? (
-                <div className="space-y-3">
-                  <div className="max-h-32 overflow-y-auto space-y-2">
-                    {selectedPixels.map((pixel, index) => (
-                      <div key={`${pixel.x}-${pixel.y}`} className="flex items-center justify-between text-sm bg-gray-800/50 p-2 rounded">
-                        <div className="flex items-center gap-2">
-                          <div 
-                            className="w-4 h-4 rounded border border-gray-600"
-                            style={{ backgroundColor: pixel.color }}
-                          ></div>
-                          <span className="text-white font-mono">({pixel.x}, {pixel.y})</span>
-                        </div>
-                        <button
-                          onClick={() => setSelectedPixels(prev => prev.filter((_, i) => i !== index))}
-                          className="text-red-400 hover:text-red-300 text-xs"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="pt-2 border-t border-gray-600">
-                    <button
-                      onClick={() => setSelectedPixels([])}
-                      className="w-full text-sm text-gray-400 hover:text-gray-300 py-1"
-                    >
-                      Clear All
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center text-gray-400">
-                  <p>Click pixels in the canvas to add them to your batch</p>
-                </div>
-              )}
-            </div>
 
             {/* Selected Pixel Info */}
             <div className="glass-panel p-6 rounded-2xl">
@@ -269,7 +221,7 @@ export default function CanvasPage() {
                   </div>
                   <button
                     onClick={handlePaintPixel}
-                    disabled={isPainting || !account || selectedPixels.length === 0 || !canPaint}
+                    disabled={isPainting || !account || !selectedPixel || !canPaint}
                     className="w-full btn-primary py-3 font-medium disabled:opacity-50 disabled:cursor-not-allowed mt-4"
                   >
                     {isPainting ? (
@@ -280,13 +232,14 @@ export default function CanvasPage() {
                     ) : !canPaint && cooldownEnd ? (
                       `Cooldown: ${Math.floor(Math.max(0, cooldownEnd - Date.now()) / 60000)}:${Math.floor((Math.max(0, cooldownEnd - Date.now()) % 60000) / 1000).toString().padStart(2, '0')}`
                     ) : (
-                      `Paint ${selectedPixels.length} Pixel${selectedPixels.length !== 1 ? 's' : ''}`
+                      'Paint Pixel'
                     )}
                   </button>
                 </div>
               ) : (
                 <div className="text-center text-gray-400">
                   <p>Click on a pixel in the canvas to select it</p>
+                  <p className="text-xs mt-1">Click again to deselect</p>
                 </div>
               )}
             </div>
