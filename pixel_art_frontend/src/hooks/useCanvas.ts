@@ -38,17 +38,91 @@ export const useCanvas = () => {
     setError(null)
     
     try {
-
-       await client.getOwnedObjects({
-         owner: account?.address || '',
-         filter: { Package: PACKAGE_ID }
+      // Query for all Canvas objects from the package
+      const response = await client.queryObjects({
+        query: {
+          MoveObject: {
+            package: PACKAGE_ID,
+            module: 'canvas',
+            struct: 'Canvas'
+          }
+        },
+        limit: 50,
+        options: {
+          showContent: true,
+          showType: true
+        }
       })
-      
 
-      setCanvases(mockCanvases)
+      const fetchedCanvases: Canvas[] = []
+      
+      for (const obj of response.data) {
+        if (obj.content && 'fields' in obj.content) {
+          const fields = obj.content.fields as any
+          
+          // Parse contributors from Table structure
+          let contributors: { [key: string]: number } = {}
+          if (fields.contributors && fields.contributors.fields) {
+            // Convert Sui Table to JS object
+            const contributorEntries = fields.contributors.fields.contents || []
+            contributorEntries.forEach((entry: any) => {
+              if (entry.key && entry.value) {
+                contributors[entry.key] = parseInt(entry.value) || 0
+              }
+            })
+          }
+
+          // Parse last_paint_ms from Table structure  
+          let lastPaintMs: { [key: string]: number } = {}
+          if (fields.last_paint_ms && fields.last_paint_ms.fields) {
+            const paintEntries = fields.last_paint_ms.fields.contents || []
+            paintEntries.forEach((entry: any) => {
+              if (entry.key && entry.value) {
+                lastPaintMs[entry.key] = parseInt(entry.value) || 0
+              }
+            })
+          }
+
+          // Parse auction if exists
+          let auction = undefined
+          if (fields.auction && fields.auction.fields) {
+            auction = {
+              id: fields.auction.fields.id,
+              canvasId: fields.auction.fields.canvas_id,
+              startTime: parseInt(fields.auction.fields.start_time) || 0,
+              endTime: parseInt(fields.auction.fields.end_time) || 0,
+              highestBidder: fields.auction.fields.highest_bidder || null,
+              highestBid: parseInt(fields.auction.fields.highest_bid) || 0,
+              isActive: fields.auction.fields.is_active || false
+            }
+          }
+          
+          const canvas: Canvas = {
+            id: obj.objectId,
+            title: fields.title || `Canvas #${obj.objectId.slice(-8)}`,
+            description: fields.description || 'A collaborative pixel art canvas',
+            creator: fields.proposer, // Use proposer as creator
+            proposer: fields.proposer,
+            colors: fields.colors || new Array(576).fill(0),
+            pixelCount: parseInt(fields.pixel_count) || 0,
+            contributors,
+            lastPaintMs,
+            isCompleted: fields.is_completed || false,
+            completionTime: fields.completion_time ? parseInt(fields.completion_time) : undefined,
+            auction
+          }
+          
+          fetchedCanvases.push(canvas)
+        }
+      }
+      
+      // If no canvases found, use mock data for development
+      setCanvases(fetchedCanvases.length > 0 ? fetchedCanvases : mockCanvases)
     } catch (err) {
       console.error('Error fetching canvases:', err)
-      setError('Failed to fetch canvases')
+      // Fall back to mock data on error
+      setCanvases(mockCanvases)
+      setError('Failed to fetch canvases, showing mock data')
     } finally {
       setLoading(false)
     }

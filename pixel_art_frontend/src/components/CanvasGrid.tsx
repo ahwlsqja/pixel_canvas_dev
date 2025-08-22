@@ -1,5 +1,5 @@
-import { useState, useCallback } from 'react'
-import { useCurrentAccount } from '@mysten/dapp-kit'
+import { useState, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react'
+import { useCurrentAccount, useSuiClient } from '@mysten/dapp-kit'
 
 interface Pixel {
   x: number
@@ -9,9 +9,12 @@ interface Pixel {
 }
 
 interface CanvasGridProps {
+  canvasId?: string
   onPixelClick?: (x: number, y: number) => void
   isPainting?: boolean
   selectedColor?: string
+  selectedPixel?: {x: number, y: number} | null
+  selectedPixels?: {x: number, y: number, color: string}[]
   readOnly?: boolean
 }
 
@@ -22,8 +25,16 @@ const PIXEL_COLORS = [
   '#FFFFFF', '#FF6347', '#32CD32', '#1E90FF', '#FFD700', '#DC143C'
 ]
 
-export default function CanvasGrid({ onPixelClick, selectedColor: propSelectedColor, readOnly = false }: CanvasGridProps) {
+const CanvasGrid = forwardRef<{ fetchCanvasData: () => void }, CanvasGridProps>(function CanvasGrid({ 
+  canvasId,
+  onPixelClick, 
+  selectedColor: propSelectedColor, 
+  selectedPixel,
+  selectedPixels = [],
+  readOnly = false 
+}, ref) {
   const account = useCurrentAccount()
+  const client = useSuiClient()
   const [canvas, setCanvas] = useState<Pixel[][]>(() => {
     // Initialize 24x24 grid
     return Array(CANVAS_SIZE).fill(null).map((_, y) =>
@@ -35,12 +46,69 @@ export default function CanvasGrid({ onPixelClick, selectedColor: propSelectedCo
       }))
     )
   })
+  const [loading, setLoading] = useState(false)
   const [selectedColor, setSelectedColor] = useState(propSelectedColor || PIXEL_COLORS[0])
   const [isDrawing, setIsDrawing] = useState(false)
   const [completionProgress, setCompletionProgress] = useState(0)
 
   // Use prop color if provided
   const currentColor = propSelectedColor || selectedColor
+
+  // Fetch canvas data from blockchain
+  const fetchCanvasData = useCallback(async () => {
+    if (!canvasId || !client) return
+    
+    setLoading(true)
+    try {
+      // Get canvas object from Sui
+      const canvasObject = await client.getObject({
+        id: canvasId,
+        options: { showContent: true }
+      })
+      
+      if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
+        const fields = canvasObject.data.content.fields as any
+        
+        // Parse colors array if available
+        if (fields.colors) {
+          const colors = Array.isArray(fields.colors) ? fields.colors : []
+          const newCanvas = Array(CANVAS_SIZE).fill(null).map((_, y) =>
+            Array(CANVAS_SIZE).fill(null).map((_, x) => {
+              const index = y * CANVAS_SIZE + x
+              const colorValue = colors[index] || 0
+              const painted = colorValue !== 0
+              
+              return {
+                x,
+                y,
+                color: painted ? `#${colorValue.toString(16).padStart(6, '0')}` : '#374151',
+                painted
+              }
+            })
+          )
+          setCanvas(newCanvas)
+          
+          // Calculate progress
+          const totalPainted = colors.filter((color: number) => color !== 0).length
+          setCompletionProgress((totalPainted / (CANVAS_SIZE * CANVAS_SIZE)) * 100)
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch canvas data:', error)
+    } finally {
+      setLoading(false)
+    }
+  }, [canvasId, client])
+
+  // Expose fetchCanvasData to parent via ref
+  useImperativeHandle(ref, () => ({
+    fetchCanvasData
+  }), [fetchCanvasData])
+
+  // Fetch canvas data on mount and when canvasId changes
+  useEffect(() => {
+    fetchCanvasData()
+  }, [fetchCanvasData])
 
   const paintPixel = useCallback((x: number, y: number) => {
     if (readOnly) return
@@ -118,8 +186,27 @@ export default function CanvasGrid({ onPixelClick, selectedColor: propSelectedCo
                 row.map((pixel, x) => (
                   <div
                     key={`${x}-${y}`}
-                    className={`pixel ${pixel.painted ? 'painted' : ''} hover:border-sui-light-blue`}
-                    style={{ backgroundColor: pixel.color }}
+                    className={`pixel ${
+                      pixel.painted ? 'painted' : ''
+                    } ${
+                      selectedPixel?.x === x && selectedPixel?.y === y 
+                        ? 'selected' 
+                        : ''
+                    } ${
+                      selectedPixels.some(p => p.x === x && p.y === y) && !pixel.painted
+                        ? 'preview'
+                        : ''
+                    }`}
+                    style={{ 
+                      backgroundColor: (() => {
+                        const batchPixel = selectedPixels.find(p => p.x === x && p.y === y)
+                        if (batchPixel && !pixel.painted) {
+                          return batchPixel.color
+                        }
+                        return pixel.color
+                      })(),
+                      opacity: selectedPixels.some(p => p.x === x && p.y === y) && !pixel.painted ? 0.8 : 1
+                    }}
                     onMouseDown={() => handleMouseDown(x, y)}
                     onMouseEnter={() => handleMouseEnter(x, y)}
                   />
@@ -206,4 +293,6 @@ export default function CanvasGrid({ onPixelClick, selectedColor: propSelectedCo
       </div>
     </div>
   )
-}
+})
+
+export default CanvasGrid

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { useCurrentAccount, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
+import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit'
 import { Transaction } from '@mysten/sui/transactions'
 import { toast } from 'react-hot-toast'
 
 export default function CreateCanvasPage() {
   const account = useCurrentAccount()
+  const client = useSuiClient()
   const { mutate: signAndExecute } = useSignAndExecuteTransaction()
   
   const [title, setTitle] = useState('')
@@ -27,12 +28,18 @@ export default function CreateCanvasPage() {
     try {
       const tx = new Transaction()
       
+      // Get coins for creation fee (0.1 SUI = 100,000,000 MIST)
+      const createFee = 100_000_000n // 0.1 SUI in MIST
+      const [coin] = tx.splitCoins(tx.gas, [createFee])
+      
+      // Call factory to create canvas
       tx.moveCall({
-        target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::create_and_share_canvas`,
+        target: `${import.meta.env.VITE_PACKAGE_ID}::factory::create_canvas`,
         arguments: [
-          tx.pure.string(title),
-          tx.pure.string(description),
-          tx.pure.address(account.address),
+          tx.object(import.meta.env.VITE_FACTORY_ID), // Factory object
+          tx.pure.vector('u8', Array.from(new TextEncoder().encode(title))), // title as bytes
+          tx.pure.vector('u8', Array.from(new TextEncoder().encode(description))), // description as bytes
+          coin, // payment
           tx.object('0x6'), // Clock object
         ],
       })
@@ -117,6 +124,13 @@ export default function CreateCanvasPage() {
                   <li>• Once completed, the canvas goes to auction</li>
                   <li>• Auction proceeds are shared among contributors</li>
                 </ul>
+              </div>
+
+              <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4">
+                <h3 className="text-yellow-400 font-medium mb-2">Creation Cost</h3>
+                <p className="text-sm text-gray-300">
+                  Creating a new canvas costs <span className="font-medium text-yellow-400">0.1 SUI</span> platform fee
+                </p>
               </div>
 
               {!account ? (

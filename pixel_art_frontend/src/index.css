@@ -94,6 +94,12 @@ button {
   border-color: rgba(59, 130, 246, 0.5);
 }
 
+.glass-panel {
+  background: rgba(31, 41, 55, 0.5);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(75, 85, 99, 0.5);
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
@@ -142,6 +148,29 @@ button {
 
 .pixel.painted {
   border-color: rgba(255, 255, 255, 0.2);
+}
+
+.pixel.selected {
+  border: 3px solid white !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.8);
+  z-index: 10;
+  position: relative;
+  animation: selectedPulse 2s infinite;
+}
+
+.pixel.preview {
+  opacity: 0.8;
+  border: 2px dashed white;
+  transform: scale(1.05);
+}
+
+@keyframes selectedPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.8);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(255, 255, 255, 1);
+  }
 }
 
 /* Responsive design */
