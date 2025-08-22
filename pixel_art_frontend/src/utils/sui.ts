@@ -2,8 +2,8 @@ import { Transaction } from '@mysten/sui/transactions'
 import { PaintAction, BidAction, CreateCanvasAction } from '@/types'
 
 // Package ID would be set after deployment - Updated with your deployed package
-export const PACKAGE_ID = import.meta.env.VITE_PACKAGE_ID || '0x5cf7ca9964a2be7c42c4645bb3c2b63df1fe5c3f62dfef7a46f08772d0ba241b'
-export const FACTORY_ID = import.meta.env.VITE_FACTORY_ID || '0x45e2120fe338dc8aac2bdb82d88af5a171f35fc5155557a98cbecd74130d7ad1'
+export const PACKAGE_ID = import.meta.env.VITE_PACKAGE_ID || '0xc08a5fef274692bb823b57dc19a6233dee9982f58765d8367f75f1ed4991f3ba'
+export const FACTORY_ID = import.meta.env.VITE_FACTORY_ID || '0x740442b9d14c8df490fe66f7025ffe54942c011c622239628e945461e17a355b'
 
 // Helper functions for Sui transactions
 
