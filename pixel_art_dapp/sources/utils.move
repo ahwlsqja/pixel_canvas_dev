@@ -1,6 +1,6 @@
 /// 공통 유틸리티 함수들
 module pixel_art::utils {
-    use std::vector;
+    use std::string::{Self, String};
     use sui::hash;
     use sui::clock::{Self, Clock};
     use sui::table::{Self, Table};
@@ -190,6 +190,103 @@ module pixel_art::utils {
     /// 벡터가 올바른 크기인지 확인
     public fun validate_colors_size(colors: &vector<u32>) {
         assert!(vector::length(colors) == (TOTAL_PIXELS as u64), 0);
+    }
+
+    // ===== SVG 생성 =====
+
+    /// 픽셀 데이터를 SVG 문자열로 변환
+    public fun generate_svg(colors: &vector<u32>): String {
+        
+        // SVG 헤더
+        let mut svg = string::utf8(b"<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' shape-rendering='crispEdges'>");
+        
+        let mut y = 0;
+        while (y < CANVAS_SIZE) {
+            let mut x = 0;
+            while (x < CANVAS_SIZE) {
+                let index = y * CANVAS_SIZE + x;
+                let color_value = *vector::borrow(colors, (index as u64));
+                
+                // 색상이 0이 아닌 경우에만 rect 추가 (투명 배경)
+                if (color_value != 0) {
+                    let color_hex = color_to_hex(color_value);
+                    
+                    // <rect x='x' y='y' width='1' height='1' fill='#color'/>
+                    string::append(&mut svg, string::utf8(b"<rect x='"));
+                    string::append(&mut svg, u32_to_string(x));
+                    string::append(&mut svg, string::utf8(b"' y='"));
+                    string::append(&mut svg, u32_to_string(y));
+                    string::append(&mut svg, string::utf8(b"' width='1' height='1' fill='#"));
+                    string::append(&mut svg, color_hex);
+                    string::append(&mut svg, string::utf8(b"'/>"));
+                };
+                
+                x = x + 1;
+            };
+            y = y + 1;
+        };
+        
+        // SVG 끝
+        string::append(&mut svg, string::utf8(b"</svg>"));
+        
+        svg
+    }
+
+    /// u32 색상값을 16진수 문자열로 변환
+    fun color_to_hex(color: u32): String {
+        let mut hex = string::utf8(b"");
+        
+        // RGB 값 추출
+        let r = (color >> 16) & 0xFF;
+        let g = (color >> 8) & 0xFF;
+        let b = color & 0xFF;
+        
+        // 각 색상 채널을 16진수로 변환
+        string::append(&mut hex, u8_to_hex(r as u8));
+        string::append(&mut hex, u8_to_hex(g as u8));
+        string::append(&mut hex, u8_to_hex(b as u8));
+        
+        hex
+    }
+
+    /// u8 값을 2자리 16진수 문자열로 변환
+    fun u8_to_hex(value: u8): String {
+        let hex_chars = b"0123456789ABCDEF";
+        let mut result = vector::empty<u8>();
+        
+        let high = (value >> 4) & 0x0F;
+        let low = value & 0x0F;
+        
+        vector::push_back(&mut result, *vector::borrow(&hex_chars, (high as u64)));
+        vector::push_back(&mut result, *vector::borrow(&hex_chars, (low as u64)));
+        
+        string::utf8(result)
+    }
+
+    /// u32를 문자열로 변환
+    fun u32_to_string(value: u32): String {
+        if (value == 0) {
+            return string::utf8(b"0")
+        };
+
+        let mut digits = vector::empty<u8>();
+        let mut num = value;
+        
+        while (num > 0) {
+            let digit = ((num % 10) as u8) + 48; // ASCII '0' = 48
+            vector::push_back(&mut digits, digit);
+            num = num / 10;
+        };
+        
+        vector::reverse(&mut digits);
+        string::utf8(digits)
+    }
+
+    /// SVG를 data URL로 변환
+    public fun svg_to_data_url(svg_data: &String): String {
+        let mut data_url = string::utf8(b"data:image/svg+xml;charset=utf-8,");
+        string::append(&mut data_url, *svg_data);
+        data_url
     }
 
     // ===== 테스트 헬퍼 함수들 =====

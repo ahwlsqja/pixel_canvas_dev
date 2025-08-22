@@ -1,18 +1,13 @@
 /// 경제 시스템 및 수익 분배 로직
 module pixel_art::economics {
-    use std::vector;
     use sui::coin::{Self, Coin};
     use sui::sui::SUI;
-    use sui::tx_context::TxContext;
-    use sui::transfer;
     use sui::table::{Self, Table};
     use pixel_art::events;
     use pixel_art::utils;
 
     // ===== 에러 코드 =====
     const EInsufficientFunds: u64 = 0;
-    const EInvalidPercentage: u64 = 1;
-    const EEmptyContributors: u64 = 2;
 
     // ===== 경제 상수 =====
     const PLATFORM_FEE_PERCENT: u8 = 5;
