@@ -10,7 +10,7 @@ export const useCanvas = () => {
   const { mutate: signAndExecute } = useSignAndExecuteTransaction()
   const [canvases, setCanvases] = useState<Canvas[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null) 
 
   // Mock data for development - replace with real Sui queries
   const mockCanvases: Canvas[] = [
@@ -20,8 +20,8 @@ export const useCanvas = () => {
       description: 'A journey through space',
       creator: '0x1234...5678',
       proposer: '0x1234...5678',
-      colors: new Array(576).fill(0),
-      pixelCount: 245,
+      colors: new Array(25).fill(0),
+      pixelCount: 13,
       contributors: {
         '0x1234...5678': 150,
         '0x9876...4321': 95
@@ -38,100 +38,17 @@ export const useCanvas = () => {
     setError(null)
     
     try {
-      // Query for Canvas creation events to find all canvas objects
-      const events = await client.queryEvents({
-        query: {
-          MoveEventType: `${PACKAGE_ID}::events::CanvasCreatedEvent`
-        },
-        limit: 50,
-        order: 'descending'
+
+       const result = await client.getOwnedObjects({
+         owner: account?.address || '',
+         filter: { Package: PACKAGE_ID }
       })
-
-      const fetchedCanvases: Canvas[] = []
       
-      for (const event of events.data) {
-        if (event.parsedJson) {
-          const parsedEvent = event.parsedJson as any
-          const canvasId = parsedEvent.canvas_id
-          
-          try {
-            // Get the actual canvas object
-            const canvasObject = await client.getObject({
-              id: canvasId,
-              options: {
-                showContent: true,
-                showType: true,
-              }
-            })
 
-            if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
-              const fields = canvasObject.data.content.fields as any
-          
-          // Parse contributors from Table structure
-          let contributors: { [key: string]: number } = {}
-          if (fields.contributors && fields.contributors.fields) {
-            // Convert Sui Table to JS object
-            const contributorEntries = fields.contributors.fields.contents || []
-            contributorEntries.forEach((entry: any) => {
-              if (entry.key && entry.value) {
-                contributors[entry.key] = parseInt(entry.value) || 0
-              }
-            })
-          }
-
-          // Parse last_paint_ms from Table structure  
-          let lastPaintMs: { [key: string]: number } = {}
-          if (fields.last_paint_ms && fields.last_paint_ms.fields) {
-            const paintEntries = fields.last_paint_ms.fields.contents || []
-            paintEntries.forEach((entry: any) => {
-              if (entry.key && entry.value) {
-                lastPaintMs[entry.key] = parseInt(entry.value) || 0
-              }
-            })
-          }
-
-          // Parse auction if exists
-          let auction = undefined
-          if (fields.auction && fields.auction.fields) {
-            auction = {
-              startTime: parseInt(fields.auction.fields.start_time) || 0,
-              endTime: parseInt(fields.auction.fields.end_time) || 0,
-              highestBidder: fields.auction.fields.highest_bidder || undefined,
-              highestBid: parseInt(fields.auction.fields.highest_bid) || 0,
-              isSettled: fields.auction.fields.is_settled || false
-            }
-          }
-              
-              const canvas: Canvas = {
-                id: canvasId,
-                title: fields.title || `Canvas #${canvasId.slice(-8)}`,
-                description: fields.description || 'A collaborative pixel art canvas',
-                creator: fields.proposer, // Use proposer as creator
-                proposer: fields.proposer,
-                colors: fields.colors || new Array(576).fill(0),
-                pixelCount: parseInt(fields.pixel_count) || 0,
-                contributors,
-                lastPaintMs,
-                isCompleted: fields.is_completed || false,
-                completionTime: fields.completion_time ? parseInt(fields.completion_time) : undefined,
-                auction
-              }
-              
-              fetchedCanvases.push(canvas)
-            }
-          } catch (error) {
-            console.error('Error fetching canvas object:', canvasId, error)
-          }
-        }
-      }
-      
-      // If no canvases found, use mock data for development
-      setCanvases(fetchedCanvases.length > 0 ? fetchedCanvases : mockCanvases)
+      setCanvases(mockCanvases)
     } catch (err) {
       console.error('Error fetching canvases:', err)
-      // Fall back to mock data on error
-      setCanvases(mockCanvases)
-      setError('Failed to fetch canvases, showing mock data')
+      setError('Failed to fetch canvases')
     } finally {
       setLoading(false)
     }
@@ -153,7 +70,7 @@ export const useCanvas = () => {
           transaction: tx,
         },
         {
-          onSuccess: (result: any) => {
+          onSuccess: (result) => {
             console.log('Pixel painted successfully:', result)
             // Update local state
             setCanvases(prev => prev.map(canvas => 
@@ -161,8 +78,8 @@ export const useCanvas = () => {
                 ? {
                     ...canvas,
                     colors: canvas.colors.map((color, index) => {
-                      const x = index % 24
-                      const y = Math.floor(index / 24)
+                      const x = index % 5
+                      const y = Math.floor(index / 5)
                       return x === action.x && y === action.y ? action.color : color
                     }),
                     pixelCount: canvas.pixelCount + 1
@@ -170,7 +87,7 @@ export const useCanvas = () => {
                 : canvas
             ))
           },
-          onError: (error: any) => {
+          onError: (error) => {
             console.error('Error painting pixel:', error)
             setError('Failed to paint pixel')
           }
@@ -203,7 +120,7 @@ export const useCanvas = () => {
           transaction: tx,
         },
         {
-          onSuccess: (result: any) => {
+          onSuccess: (result) => {
             console.log('Bid placed successfully:', result)
             // Update local state
             setCanvases(prev => prev.map(canvas => 
@@ -219,7 +136,7 @@ export const useCanvas = () => {
                 : canvas
             ))
           },
-          onError: (error: any) => {
+          onError: (error) => {
             console.error('Error placing bid:', error)
             setError('Failed to place bid')
           }
