@@ -47,14 +47,14 @@ export default function Hero() {
         </p>
 
         {/* CTA Buttons */}
-        <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+        {/* <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
           <button className="bg-gradient-to-r from-sui-light-blue to-sui-purple hover:from-sui-purple hover:to-sui-light-blue text-white font-semibold px-8 py-4 rounded-lg transition-all duration-300 transform hover:scale-105 glow-blue">
             Start Creating
           </button>
           <button className="border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white font-semibold px-8 py-4 rounded-lg transition-all duration-300 backdrop-blur-sm">
             Explore Gallery
           </button>
-        </div>
+        </div> */}
 
         {/* Stats */}
         <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto">
