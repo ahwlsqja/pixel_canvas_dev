@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit'
+import { useCurrentAccount, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
 import { Transaction } from '@mysten/sui/transactions'
 import { toast } from 'react-hot-toast'
+import { useNavigate } from 'react-router-dom'
 
 export default function CreateCanvasPage() {
   const account = useCurrentAccount()
-  const client = useSuiClient()
   const { mutate: signAndExecute } = useSignAndExecuteTransaction()
+  const navigate = useNavigate()
   
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -54,6 +55,11 @@ export default function CreateCanvasPage() {
             toast.success('Canvas created successfully!')
             setTitle('')
             setDescription('')
+            
+            // Redirect to browse page after successful creation
+            setTimeout(() => {
+              navigate('/browse')
+            }, 1500)
           },
           onError: (error: any) => {
             console.error('Error creating canvas:', error)

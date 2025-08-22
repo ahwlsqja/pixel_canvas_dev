@@ -44,7 +44,7 @@ const CanvasGrid = forwardRef<{ fetchCanvasData: () => void }, CanvasGridProps>(
       }))
     )
   })
-  const [loading, setLoading] = useState(false)
+  const [, setLoading] = useState(false)
   const [selectedColor, setSelectedColor] = useState(propSelectedColor || PIXEL_COLORS[0])
   const [isDrawing, setIsDrawing] = useState(false)
   const [completionProgress, setCompletionProgress] = useState(0)

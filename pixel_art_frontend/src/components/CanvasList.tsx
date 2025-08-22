@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { useSuiClient } from '@mysten/dapp-kit'
+import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS } from '@/utils/sui'
 
 interface Canvas {
   id: string
@@ -11,69 +13,169 @@ interface Canvas {
   status: 'active' | 'completed' | 'auctioning'
   previewColors: string[]
   highestBid?: string
+  creationTime?: number
 }
 
-const mockCanvases: Canvas[] = [
-  {
-    id: '0xc86e49b5577fb87dea5f99a69faa3f634cf474c4618cd674c46537e272aeeecd',
-    title: 'Test Canvas',
-    creator: '0x2c3d...34e4',
-    progress: 1,
-    contributors: 1,
-    timeLeft: 'Active',
-    status: 'active',
-    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080']
-  },
-  {
-    id: '#001',
-    title: 'Cosmic Voyage',
-    creator: '0x1234...5678',
-    progress: 85,
-    contributors: 42,
-    timeLeft: '23h 45m',
-    status: 'active',
-    previewColors: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#800080']
-  },
-  {
-    id: '#002',
-    title: 'Digital Dreams',
-    creator: '0x9876...4321',
-    progress: 100,
-    contributors: 67,
-    timeLeft: 'Completed',
-    status: 'auctioning',
-    previewColors: ['#32CD32', '#1E90FF', '#FFD700', '#DC143C', '#FF6347', '#800080', '#FFC0CB', '#A52A2A'],
-    highestBid: '12.5 SUI'
-  },
-  {
-    id: '#003',
-    title: 'Neon Nights',
-    creator: '0x5555...7777',
-    progress: 60,
-    contributors: 28,
-    timeLeft: '2d 14h',
-    status: 'active',
-    previewColors: ['#FF00FF', '#00FFFF', '#FFD700', '#32CD32', '#FF0000', '#0000FF', '#FFA500', '#800080']
-  },
-  {
-    id: '#004',
-    title: 'Retro Waves',
-    creator: '0x8888...9999',
-    progress: 100,
-    contributors: 89,
-    timeLeft: 'Sold',
-    status: 'completed',
-    previewColors: ['#800080', '#FF6347', '#32CD32', '#1E90FF', '#FFD700', '#DC143C', '#FFC0CB', '#A52A2A']
-  }
-]
-
 export default function CanvasList() {
+  const client = useSuiClient()
   const [filter, setFilter] = useState<'all' | 'active' | 'completed' | 'auctioning'>('all')
   const [sortBy, setSortBy] = useState<'newest' | 'progress' | 'contributors' | 'ending'>('newest')
+  const [canvases, setCanvases] = useState<Canvas[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const filteredCanvases = mockCanvases.filter(canvas => {
+  // Fetch all on-chain canvases
+  const fetchCanvases = async () => {
+    setLoading(true)
+    setError(null)
+    
+    try {
+      console.log('Fetching all on-chain canvases...')
+      
+      // Query all canvas creation events
+      const events = await client.queryEvents({
+        query: {
+          MoveEventType: `${import.meta.env.VITE_PACKAGE_ID}::events::CanvasCreatedEvent`
+        },
+        limit: 100,
+        order: 'descending' // Newest first
+      })
+
+      console.log('Found canvas creation events:', events.data.length)
+
+      const onChainCanvases: Canvas[] = []
+
+      // Process each event to get canvas data
+      for (const event of events.data) {
+        if (event.parsedJson) {
+          const parsedEvent = event.parsedJson as any
+          const canvasId = parsedEvent.canvas_id
+          
+          try {
+            console.log('Fetching canvas:', canvasId)
+            
+            // Get the actual canvas object
+            const canvasObject = await client.getObject({
+              id: canvasId,
+              options: {
+                showContent: true,
+                showType: true,
+              }
+            })
+
+            if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
+              const fields = canvasObject.data.content.fields as any
+              
+              console.log('Canvas data:', fields)
+              
+              // Parse canvas data
+              const pixelCount = parseInt(fields.pixel_count || '0')
+              const progress = Math.round((pixelCount / TOTAL_PIXELS) * 100)
+              const isCompleted = fields.is_completed || false
+              
+              // Determine status
+              let status: 'active' | 'completed' | 'auctioning' = 'active'
+              if (isCompleted) {
+                status = fields.auction ? 'auctioning' : 'completed'
+              }
+
+              // Get time info
+              let timeLeft = 'Active'
+              if (isCompleted) {
+                if (status === 'auctioning' && fields.auction) {
+                  const endTime = parseInt(fields.auction.fields?.end_time || '0')
+                  timeLeft = getTimeRemaining(endTime)
+                } else {
+                  timeLeft = 'Completed'
+                }
+              }
+
+              // Generate preview colors from pixel data
+              const colors = fields.colors || []
+              const previewColors = []
+              for (let i = 0; i < 8; i++) {
+                const colorValue = colors[i] || 0
+                previewColors.push(colorValue === 0 ? '#374151' : numberToColor(colorValue))
+              }
+
+              // Get highest bid if auction exists
+              let highestBid
+              if (fields.auction && fields.auction.fields?.highest_bid) {
+                const bidAmount = parseInt(fields.auction.fields.highest_bid) / 1_000_000_000
+                highestBid = `${bidAmount.toFixed(2)} SUI`
+              }
+
+              // Get contributors count
+              let contributorsCount = 0
+              if (fields.contributors && fields.contributors.fields) {
+                contributorsCount = parseInt(fields.contributors.fields.size || '0')
+              }
+
+              onChainCanvases.push({
+                id: canvasId,
+                title: fields.title || 'Untitled Canvas',
+                creator: formatAddress(fields.proposer || ''),
+                progress,
+                contributors: contributorsCount,
+                timeLeft,
+                status,
+                previewColors,
+                highestBid,
+                creationTime: parseInt(event.timestampMs || '0')
+              })
+            }
+          } catch (error) {
+            console.error('Error fetching canvas object:', canvasId, error)
+          }
+        }
+      }
+
+      console.log('Loaded on-chain canvases:', onChainCanvases.length)
+      
+      if (onChainCanvases.length === 0) {
+        setError('No canvases found on-chain')
+      }
+      
+      setCanvases(onChainCanvases)
+    } catch (error) {
+      console.error('Error fetching canvases:', error)
+      setError('Failed to fetch canvases from blockchain')
+      setCanvases([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchCanvases()
+    
+    // Refresh every 30 seconds to catch new canvases
+    const interval = setInterval(fetchCanvases, 30000)
+    return () => clearInterval(interval)
+  }, [client])
+
+  const filteredCanvases = canvases.filter(canvas => {
     if (filter === 'all') return true
     return canvas.status === filter
+  })
+
+  // Sort canvases
+  const sortedCanvases = [...filteredCanvases].sort((a, b) => {
+    switch (sortBy) {
+      case 'newest':
+        return (b.creationTime || 0) - (a.creationTime || 0)
+      case 'progress':
+        return b.progress - a.progress
+      case 'contributors':
+        return b.contributors - a.contributors
+      case 'ending':
+        // Sort by time left (active canvases first)
+        if (a.status === 'active' && b.status !== 'active') return -1
+        if (b.status === 'active' && a.status !== 'active') return 1
+        return a.timeLeft.localeCompare(b.timeLeft)
+      default:
+        return 0
+    }
   })
 
   const getStatusColor = (status: string) => {
@@ -132,12 +234,45 @@ export default function CanvasList() {
               <option value="contributors">Most Contributors</option>
               <option value="ending">Ending Soon</option>
             </select>
+
+            <button
+              onClick={fetchCanvases}
+              disabled={loading}
+              className="bg-sui-light-blue hover:bg-sui-purple text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 disabled:opacity-50"
+            >
+              {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
           </div>
         </div>
 
+        {/* Loading State */}
+        {loading && (
+          <div className="text-center py-8">
+            <div className="flex items-center justify-center gap-2 text-gray-400">
+              <div className="w-5 h-5 border-2 border-gray-400 border-t-sui-light-blue rounded-full animate-spin"></div>
+              Loading canvases from blockchain...
+            </div>
+          </div>
+        )}
+
+        {/* Error State */}
+        {error && !loading && (
+          <div className="text-center py-8">
+            <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 mb-4">
+              <p className="text-red-400">{error}</p>
+              <button
+                onClick={fetchCanvases}
+                className="mt-2 bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm"
+              >
+                Try Again
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Canvas Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredCanvases.map((canvas) => (
+          {sortedCanvases.map((canvas) => (
             <Link
               key={canvas.id}
               to={`/canvas/${canvas.id}`}
@@ -231,7 +366,7 @@ export default function CanvasList() {
         </div>
 
         {/* Empty State */}
-        {filteredCanvases.length === 0 && (
+        {!loading && sortedCanvases.length === 0 && (
           <div className="text-center py-12">
             <div className="w-16 h-16 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

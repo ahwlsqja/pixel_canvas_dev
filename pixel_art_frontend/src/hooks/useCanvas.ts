@@ -38,27 +38,34 @@ export const useCanvas = () => {
     setError(null)
     
     try {
-      // Query for all Canvas objects from the package
-      const response = await client.queryObjects({
+      // Query for Canvas creation events to find all canvas objects
+      const events = await client.queryEvents({
         query: {
-          MoveObject: {
-            package: PACKAGE_ID,
-            module: 'canvas',
-            struct: 'Canvas'
-          }
+          MoveEventType: `${PACKAGE_ID}::events::CanvasCreatedEvent`
         },
         limit: 50,
-        options: {
-          showContent: true,
-          showType: true
-        }
+        order: 'descending'
       })
 
       const fetchedCanvases: Canvas[] = []
       
-      for (const obj of response.data) {
-        if (obj.content && 'fields' in obj.content) {
-          const fields = obj.content.fields as any
+      for (const event of events.data) {
+        if (event.parsedJson) {
+          const parsedEvent = event.parsedJson as any
+          const canvasId = parsedEvent.canvas_id
+          
+          try {
+            // Get the actual canvas object
+            const canvasObject = await client.getObject({
+              id: canvasId,
+              options: {
+                showContent: true,
+                showType: true,
+              }
+            })
+
+            if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
+              const fields = canvasObject.data.content.fields as any
           
           // Parse contributors from Table structure
           let contributors: { [key: string]: number } = {}
@@ -87,32 +94,34 @@ export const useCanvas = () => {
           let auction = undefined
           if (fields.auction && fields.auction.fields) {
             auction = {
-              id: fields.auction.fields.id,
-              canvasId: fields.auction.fields.canvas_id,
               startTime: parseInt(fields.auction.fields.start_time) || 0,
               endTime: parseInt(fields.auction.fields.end_time) || 0,
-              highestBidder: fields.auction.fields.highest_bidder || null,
+              highestBidder: fields.auction.fields.highest_bidder || undefined,
               highestBid: parseInt(fields.auction.fields.highest_bid) || 0,
-              isActive: fields.auction.fields.is_active || false
+              isSettled: fields.auction.fields.is_settled || false
             }
           }
-          
-          const canvas: Canvas = {
-            id: obj.objectId,
-            title: fields.title || `Canvas #${obj.objectId.slice(-8)}`,
-            description: fields.description || 'A collaborative pixel art canvas',
-            creator: fields.proposer, // Use proposer as creator
-            proposer: fields.proposer,
-            colors: fields.colors || new Array(576).fill(0),
-            pixelCount: parseInt(fields.pixel_count) || 0,
-            contributors,
-            lastPaintMs,
-            isCompleted: fields.is_completed || false,
-            completionTime: fields.completion_time ? parseInt(fields.completion_time) : undefined,
-            auction
+              
+              const canvas: Canvas = {
+                id: canvasId,
+                title: fields.title || `Canvas #${canvasId.slice(-8)}`,
+                description: fields.description || 'A collaborative pixel art canvas',
+                creator: fields.proposer, // Use proposer as creator
+                proposer: fields.proposer,
+                colors: fields.colors || new Array(576).fill(0),
+                pixelCount: parseInt(fields.pixel_count) || 0,
+                contributors,
+                lastPaintMs,
+                isCompleted: fields.is_completed || false,
+                completionTime: fields.completion_time ? parseInt(fields.completion_time) : undefined,
+                auction
+              }
+              
+              fetchedCanvases.push(canvas)
+            }
+          } catch (error) {
+            console.error('Error fetching canvas object:', canvasId, error)
           }
-          
-          fetchedCanvases.push(canvas)
         }
       }
       
