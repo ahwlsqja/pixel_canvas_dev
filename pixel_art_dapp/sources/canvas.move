@@ -44,6 +44,8 @@ module pixel_art::canvas {
         auction: Option<Auction>,
         /// SVG 이미지 데이터 (완성 시 생성)
         svg_data: Option<String>,
+        /// 경매 승리자 (NFT 소유자)
+        auction_winner: Option<address>,
     }
 
     // ===== 캔버스 생성 =====
@@ -81,6 +83,7 @@ module pixel_art::canvas {
             completion_time: option::none(),
             auction: option::none(),
             svg_data: option::none(),
+            auction_winner: option::none(),
         }
     }
 
@@ -204,14 +207,15 @@ module pixel_art::canvas {
 
     /// 경매 정산 (Canvas를 owned object로 전송)
     public entry fun settle_auction(
-        mut canvas: Canvas,
+        canvas: &mut Canvas,
         clock: &Clock,
         ctx: &mut TxContext
     ) {
         assert!(canvas.is_completed, ECanvasNotCompleted);
         assert!(option::is_some(&canvas.auction), ECanvasNotCompleted);
+        assert!(option::is_none(&canvas.auction_winner), 0); // 이미 정산되었는지 확인
         
-        let canvas_id = object::id(&canvas);
+        let canvas_id = object::id(canvas);
         let canvas_proposer = canvas.proposer;
         let canvas_pixel_count = canvas.pixel_count;
         
@@ -242,27 +246,61 @@ module pixel_art::canvas {
         if (option::is_some(&winner_opt)) {
             let winner = *option::borrow(&winner_opt);
 
-            // Canvas 자체를 낙찰자에게 전송 (shared → owned)
-            transfer::public_transfer(canvas, winner);
+            // Canvas 정보를 winner로 설정
+            canvas.auction_winner = option::some(winner);
+            
+            // 완성 시간 가져오기
+            let completion_time = *option::borrow(&canvas.completion_time);
+            let contributors = utils::get_contributor_addresses(&canvas.contributors);
+
+            // NFT 발행 및 전송
+            let nft_id = nft::mint_and_transfer(
+                canvas_id,
+                canvas.title,
+                canvas.description,
+                &canvas.colors,
+                canvas_proposer,
+                contributors,
+                completion_time,
+                winner,
+                clock,
+                ctx
+            );
 
             // 경매 정산 이벤트 발생
             events::emit_auction_settled(
                 canvas_id,
                 winner,
                 final_amount,
-                canvas_id, // Canvas ID를 NFT ID로 사용
+                nft_id, // 실제 발행된 NFT ID 사용
                 clock::timestamp_ms(clock)
             );
         } else {
-            // 낙찰자가 없으면 Canvas를 proposer에게 전송
-            transfer::public_transfer(canvas, canvas_proposer);
+            // 낙찰자가 없으면 proposer에게 NFT 발행
+            canvas.auction_winner = option::some(canvas_proposer);
+            
+            let completion_time = *option::borrow(&canvas.completion_time);
+            let contributors = utils::get_contributor_addresses(&canvas.contributors);
+
+            let nft_id = nft::mint_and_transfer(
+                canvas_id,
+                canvas.title,
+                canvas.description,
+                &canvas.colors,
+                canvas_proposer,
+                contributors,
+                completion_time,
+                canvas_proposer,
+                clock,
+                ctx
+            );
 
             // 경매 정산 이벤트 발생 (proposer가 소유자가 됨)
             events::emit_auction_settled(
                 canvas_id,
                 canvas_proposer, // proposer가 최종 소유자
                 0, // 낙찰가 0
-                canvas_id,
+                nft_id, // 실제 발행된 NFT ID 사용
                 clock::timestamp_ms(clock)
             );
         };
@@ -406,6 +444,14 @@ module pixel_art::canvas {
         option::is_some(&canvas.svg_data)
     }
 
+    public fun get_auction_winner(canvas: &Canvas): Option<address> {
+        canvas.auction_winner
+    }
+
+    public fun has_auction_winner(canvas: &Canvas): bool {
+        option::is_some(&canvas.auction_winner)
+    }
+
     // ===== 관리 함수들 =====
 
     /// 캔버스 제목 업데이트 (제안자만 가능)
@@ -469,6 +515,7 @@ module pixel_art::canvas {
             completion_time: option::none(),
             auction: option::none(),
             svg_data: option::none(),
+            auction_winner: option::none(),
         }
     }
 

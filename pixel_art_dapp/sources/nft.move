@@ -129,7 +129,7 @@ module pixel_art::nft {
         recipient: address,
         clock: &Clock,
         ctx: &mut TxContext
-    ) {
+    ): ID {
         let nft = mint_pixel_art_nft(
             canvas_id,
             title,
@@ -143,7 +143,9 @@ module pixel_art::nft {
             ctx
         );
         
+        let nft_id = object::id(&nft);
         transfer_nft(nft, recipient);
+        nft_id
     }
 
     // ===== 메타데이터 생성 =====
