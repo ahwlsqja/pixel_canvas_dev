@@ -125,8 +125,8 @@ export default function CreateCanvasPage() {
               <div className="bg-sui-dark/20 border border-sui-light-blue/20 rounded-lg p-4">
                 <h3 className="text-white font-medium mb-2">Canvas Details</h3>
                 <ul className="space-y-1 text-sm text-gray-400">
-                  <li>• Canvas size: 24x24 pixels (576 total pixels)</li>
-                  <li>• Contributors can paint one pixel every 5 minutes</li>
+                  <li>• Canvas size: 5x5 pixels (25 total pixels)</li>
+                  <li>• Contributors can paint one pixel every 10 seconds</li>
                   <li>• Once completed, the canvas goes to auction</li>
                   <li>• Auction proceeds are shared among contributors</li>
                 </ul>
