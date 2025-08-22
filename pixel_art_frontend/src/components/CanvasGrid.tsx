@@ -1,5 +1,3 @@
-'use client'
-
 import { useState, useCallback } from 'react'
 import { useCurrentAccount } from '@mysten/dapp-kit'
 

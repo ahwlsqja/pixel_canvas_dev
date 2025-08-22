@@ -1,10 +1,9 @@
 import { Transaction } from '@mysten/sui/transactions'
-import { SuiClient } from '@mysten/sui/client'
 import { PaintAction, BidAction, CreateCanvasAction } from '@/types'
 
-// Package ID would be set after deployment
-export const PACKAGE_ID = process.env.NEXT_PUBLIC_PACKAGE_ID || '0x...'
-export const FACTORY_ID = process.env.NEXT_PUBLIC_FACTORY_ID || '0x...'
+// Package ID would be set after deployment - Updated with your deployed package
+export const PACKAGE_ID = import.meta.env.VITE_PACKAGE_ID || '0x85102a5dcdf102dba6422665f8320bf6b97a782fc3565ee3511c8b2717dc7282'
+export const FACTORY_ID = import.meta.env.VITE_FACTORY_ID || '0x54549d74d1f9d2a037b4a80ecc4f3941fc0b13856f059602c1ffde5d0b161085'
 
 // Helper functions for Sui transactions
 

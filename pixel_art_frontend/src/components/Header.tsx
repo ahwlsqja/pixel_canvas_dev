@@ -1,7 +1,4 @@
-'use client'
-
-import { useCurrentAccount, useDisconnectWallet } from '@mysten/dapp-kit'
-import { ConnectButton } from '@mysten/dapp-kit'
+import { useCurrentAccount, useDisconnectWallet, ConnectButton } from '@mysten/dapp-kit'
 
 export default function Header() {
   const account = useCurrentAccount()
@@ -70,9 +67,7 @@ export default function Header() {
                 </button>
               </div>
             ) : (
-              <button className="btn-primary">
-                Connect Wallet
-              </button>
+              <ConnectButton className="btn-primary" />
             )}
           </div>
         </div>

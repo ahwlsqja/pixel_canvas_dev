@@ -24,3 +24,11 @@ dependencies = [
 compiler-version = "1.53.1"
 edition = "2024.beta"
 flavor = "sui"
+
+[env]
+
+[env.testnet]
+chain-id = "4c78adac"
+original-published-id = "0x85102a5dcdf102dba6422665f8320bf6b97a782fc3565ee3511c8b2717dc7282"
+latest-published-id = "0x85102a5dcdf102dba6422665f8320bf6b97a782fc3565ee3511c8b2717dc7282"
+published-version = "1"

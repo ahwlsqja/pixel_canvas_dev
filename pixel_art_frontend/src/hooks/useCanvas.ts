@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useCurrentAccount, useSuiClient, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
 import { Canvas, PaintAction, BidAction } from '@/types'
-import { createPaintPixelTransaction, createBidTransaction, formatAddress } from '@/utils/sui'
+import { createPaintPixelTransaction, createBidTransaction } from '@/utils/sui'
 
 export const useCanvas = () => {
   const account = useCurrentAccount()
