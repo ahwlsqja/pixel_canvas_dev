@@ -36,6 +36,13 @@ module pixel_art::events {
         creation_time: u64,
     }
 
+    /// Canvas 소유권이 이전되었을 때 발생
+    public struct CanvasTransferredEvent has copy, drop {
+        canvas_id: ID,
+        new_owner: address,
+        transfer_time: u64,
+    }
+
     // ===== 경매 관련 이벤트 =====
 
     /// 경매가 시작되었을 때 발생
@@ -147,6 +154,18 @@ module pixel_art::events {
             description,
             proposer,
             creation_time,
+        });
+    }
+
+    public fun emit_canvas_transferred(
+        canvas_id: ID,
+        new_owner: address,
+        transfer_time: u64,
+    ) {
+        event::emit(CanvasTransferredEvent {
+            canvas_id,
+            new_owner,
+            transfer_time,
         });
     }
 

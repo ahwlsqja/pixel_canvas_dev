@@ -3,6 +3,8 @@ module pixel_art::economics {
     use sui::coin::{Self, Coin};
     use sui::sui::SUI;
     use sui::table::{Self, Table};
+    use sui::transfer;
+    use sui::tx_context::TxContext;
     use pixel_art::events;
     use pixel_art::utils;
 

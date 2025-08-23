@@ -74,6 +74,33 @@ export const settleAuctionTransaction = (canvasId: string) => {
   return tx
 }
 
+export const canSettleAuctionTransaction = (canvasId: string) => {
+  const tx = new Transaction()
+  
+  tx.moveCall({
+    target: `${PACKAGE_ID}::canvas::can_settle_auction`,
+    arguments: [
+      tx.object(canvasId),
+      tx.object('0x6'), // Clock object
+    ],
+  })
+
+  return tx
+}
+
+export const distributeRevenueTransaction = (canvasId: string) => {
+  const tx = new Transaction()
+  
+  tx.moveCall({
+    target: `${PACKAGE_ID}::canvas::distribute_revenue`,
+    arguments: [
+      tx.object(canvasId),
+    ],
+  })
+
+  return tx
+}
+
 // Helper to format SUI amounts
 export const formatSUI = (amount: string | number): string => {
   const num = typeof amount === 'string' ? parseFloat(amount) : amount

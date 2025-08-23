@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit'
 import { Transaction } from '@mysten/sui/transactions'
 import { toast } from 'react-hot-toast'
-import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE } from '@/utils/sui'
+import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE, settleAuctionTransaction, canSettleAuctionTransaction, distributeRevenueTransaction } from '@/utils/sui'
 
 interface Canvas {
   id: string
@@ -11,10 +11,12 @@ interface Canvas {
   progress: number
   contributors: number
   timeLeft: string
-  status: 'active' | 'completed' | 'auctioning'
+  status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled'
   previewColors: string[]
   highestBid?: string
   creationTime?: number
+  endTime?: number
+  canSettle?: boolean
 }
 
 export default function AuctionPage() {
@@ -29,6 +31,7 @@ export default function AuctionPage() {
   const [canvases, setCanvases] = useState<Canvas[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isSettling, setIsSettling] = useState<string | null>(null)
 
   // Fetch completed canvases that are ready for auction
   const fetchCompletedCanvases = async () => {
@@ -76,16 +79,36 @@ export default function AuctionPage() {
               const progress = Math.round((pixelCount / TOTAL_PIXELS) * 100)
               
               // Determine status
-              let status: 'active' | 'completed' | 'auctioning' = 'completed'
+              let status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' = 'completed'
+              let endTime = 0
+              let canSettle = false
+              
               if (fields.auction) {
-                status = 'auctioning'
+                endTime = parseInt(fields.auction.fields?.end_time || '0')
+                const now = Date.now()
+                
+                if (endTime > now) {
+                  status = 'auctioning'
+                } else {
+                  // Check if auction is settled
+                  const isSettled = fields.auction.fields?.is_settled || false
+                  if (isSettled) {
+                    status = 'settled'
+                  } else {
+                    status = 'ended'
+                    canSettle = true
+                  }
+                }
               }
 
               // Get time info
               let timeLeft = 'Completed'
-              if (status === 'auctioning' && fields.auction) {
-                const endTime = parseInt(fields.auction.fields?.end_time || '0')
+              if (status === 'auctioning') {
                 timeLeft = getTimeRemaining(endTime)
+              } else if (status === 'ended') {
+                timeLeft = 'Auction Ended'
+              } else if (status === 'settled') {
+                timeLeft = 'Settled'
               }
 
               // Generate preview colors from pixel data
@@ -119,7 +142,9 @@ export default function AuctionPage() {
                 status,
                 previewColors,
                 highestBid,
-                creationTime: parseInt(event.timestampMs || '0')
+                creationTime: parseInt(event.timestampMs || '0'),
+                endTime,
+                canSettle
               })
             }
           } catch (error) {
@@ -215,11 +240,49 @@ export default function AuctionPage() {
     setBidAmount('')
   }
 
+  const handleSettleAuction = async (canvas: Canvas) => {
+    if (!account) {
+      toast.error('Please connect your wallet')
+      return
+    }
+
+    setIsSettling(canvas.id)
+
+    try {
+      const tx = settleAuctionTransaction(canvas.id)
+
+      signAndExecute(
+        {
+          transaction: tx,
+        },
+        {
+          onSuccess: (result: any) => {
+            console.log('Auction settled successfully:', result)
+            toast.success('Auction settled successfully!')
+            // Refresh the canvas list to show updated status
+            fetchCompletedCanvases()
+          },
+          onError: (error: any) => {
+            console.error('Error settling auction:', error)
+            toast.error('Failed to settle auction')
+          },
+        }
+      )
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('Failed to settle auction')
+    } finally {
+      setIsSettling(null)
+    }
+  }
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'active': return 'text-sui-green'
       case 'completed': return 'text-gray-400'
       case 'auctioning': return 'text-sui-orange'
+      case 'ended': return 'text-red-400'
+      case 'settled': return 'text-green-400'
       default: return 'text-gray-400'
     }
   }
@@ -229,6 +292,8 @@ export default function AuctionPage() {
       case 'active': return 'bg-sui-green/20 text-sui-green border-sui-green/30'
       case 'completed': return 'bg-gray-600/20 text-gray-400 border-gray-600/30'
       case 'auctioning': return 'bg-sui-orange/20 text-sui-orange border-sui-orange/30'
+      case 'ended': return 'bg-red-500/20 text-red-400 border-red-500/30'
+      case 'settled': return 'bg-green-500/20 text-green-400 border-green-500/30'
       default: return 'bg-gray-600/20 text-gray-400 border-gray-600/30'
     }
   }
@@ -348,6 +413,27 @@ export default function AuctionPage() {
                           className="w-full bg-gradient-to-r from-sui-orange to-yellow-600 hover:from-yellow-600 hover:to-sui-orange text-white font-medium py-2 rounded-lg transition-all duration-200"
                         >
                           Place Bid
+                        </button>
+                      )}
+                      {canvas.status === 'ended' && canvas.canSettle && (
+                        <button 
+                          onClick={() => handleSettleAuction(canvas)}
+                          disabled={isSettling === canvas.id}
+                          className="w-full bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-medium py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isSettling === canvas.id ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                              Settling...
+                            </div>
+                          ) : (
+                            'Settle Auction'
+                          )}
+                        </button>
+                      )}
+                      {canvas.status === 'settled' && (
+                        <button className="w-full border border-green-500 text-green-400 font-medium py-2 rounded-lg cursor-default">
+                          Auction Settled
                         </button>
                       )}
                       {canvas.status === 'completed' && (
