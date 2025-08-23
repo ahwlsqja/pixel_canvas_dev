@@ -11,15 +11,16 @@ module pixel_art::canvas {
     use pixel_art::events;
     use pixel_art::utils;
     use pixel_art::auction::{Self, Auction};
-    use pixel_art::nft;
 
     // ===== 에러 코드 =====
     const ECanvasNotCompleted: u64 = 0;
     const ECanvasAlreadyCompleted: u64 = 1;
+    const ECanvasNotTransferred: u64 = 2;
+    const ENotAuthorizedRecipient: u64 = 3;
 
     // ===== 캔버스 구조체 =====
     
-    /// 픽셀 캔버스 메인 구조체
+    /// 픽셀 캔버스 메인 구조체 (Shared Object)
     public struct Canvas has key, store {
         id: UID,
         /// 캔버스 제목
@@ -44,8 +45,39 @@ module pixel_art::canvas {
         auction: Option<Auction>,
         /// SVG 이미지 데이터 (완성 시 생성)
         svg_data: Option<String>,
-        /// 경매 승리자 (NFT 소유자)
+        /// 경매 승리자
         auction_winner: Option<address>,
+        /// 소유권 이전 여부
+        is_transferred: bool,
+        /// 이전받은 주소
+        transferred_to: Option<address>,
+        /// 이전 시간
+        transfer_time: Option<u64>,
+    }
+
+    /// 낙찰자 소유의 Canvas (Owned Object)
+    public struct OwnedCanvas has key, store {
+        id: UID,
+        /// 원본 Shared Canvas ID
+        original_canvas_id: ID,
+        /// 캔버스 제목
+        title: String,
+        /// 캔버스 설명
+        description: String,
+        /// 캔버스 제안자
+        proposer: address,
+        /// 픽셀 색상 배열 (64)
+        colors: vector<u32>,
+        /// 칠해진 픽셀 수
+        pixel_count: u32,
+        /// 완성 시간
+        completion_time: Option<u64>,
+        /// SVG 이미지 데이터
+        svg_data: Option<String>,
+        /// 경매 승리자 (본인)
+        auction_winner: Option<address>,
+        /// 이전 시간
+        transfer_time: Option<u64>,
     }
 
     // ===== 캔버스 생성 =====
@@ -84,6 +116,9 @@ module pixel_art::canvas {
             auction: option::none(),
             svg_data: option::none(),
             auction_winner: option::none(),
+            is_transferred: false,
+            transferred_to: option::none(),
+            transfer_time: option::none(),
         }
     }
 
@@ -176,7 +211,7 @@ module pixel_art::canvas {
         
         // 경매 시작
         let auction = auction::start_auction(object::id(canvas), clock, ctx);
-        canvas.auction = option::some(auction);
+        option::fill(&mut canvas.auction, auction);
 
         // 캔버스 완성 이벤트 발생
         events::emit_canvas_completed(
@@ -225,86 +260,123 @@ module pixel_art::canvas {
             assert!(auction::can_settle_auction(auction, clock), 0);
         };
         
-        // Now settle the auction
-        let (winner_opt, final_amount) = {
-            let auction = option::borrow_mut(&mut canvas.auction);
-            let dummy_table = table::new<address, u32>(ctx);
-            let (winner_opt, final_amount) = auction::settle_auction(
-                auction,
-                canvas_id,
-                canvas_proposer,
-                &dummy_table,
-                canvas_pixel_count,
-                clock,
-                ctx
-            );
-            table::destroy_empty(dummy_table);
-            (winner_opt, final_amount)
-        };
+        // Now settle the auction (소유권으로 전달)
+        let auction = option::extract(&mut canvas.auction);
+        let (winner_opt, final_amount) = auction::settle_auction(
+            auction,
+            canvas_id,
+            canvas_proposer,
+            &canvas.contributors,
+            canvas_pixel_count,
+            clock,
+            ctx
+        );
+        
+        // 경매는 이미 extract되어 settle_auction으로 소멸됨 - canvas.auction은 자동으로 None 상태
 
-        // 낙찰자가 있으면 Canvas 자체를 전송 (별도 NFT 발행 없음)
+        // 낙찰자가 있으면 Canvas 소유권을 낙찰자에게 이전
         if (option::is_some(&winner_opt)) {
             let winner = *option::borrow(&winner_opt);
-
-            // Canvas 정보를 winner로 설정
-            canvas.auction_winner = option::some(winner);
             
-            // 완성 시간 가져오기
-            let completion_time = *option::borrow(&canvas.completion_time);
-            let contributors = utils::get_contributor_addresses(&canvas.contributors);
-
-            // NFT 발행 및 전송
-            let nft_id = nft::mint_and_transfer(
-                canvas_id,
-                canvas.title,
-                canvas.description,
-                &canvas.colors,
-                canvas_proposer,
-                contributors,
-                completion_time,
-                winner,
-                clock,
-                ctx
-            );
+            // Canvas 소유권 이전 처리
+            transfer_canvas_ownership(canvas, winner, clock);
 
             // 경매 정산 이벤트 발생
             events::emit_auction_settled(
                 canvas_id,
                 winner,
                 final_amount,
-                nft_id, // 실제 발행된 NFT ID 사용
+                canvas_id, // Canvas 자체가 자산이므로 canvas_id 사용
                 clock::timestamp_ms(clock)
             );
         } else {
-            // 낙찰자가 없으면 proposer에게 NFT 발행
-            canvas.auction_winner = option::some(canvas_proposer);
-            
-            let completion_time = *option::borrow(&canvas.completion_time);
-            let contributors = utils::get_contributor_addresses(&canvas.contributors);
+            // 낙찰자가 없으면 proposer에게 Canvas 이전
+            transfer_canvas_ownership(canvas, canvas_proposer, clock);
 
-            let nft_id = nft::mint_and_transfer(
-                canvas_id,
-                canvas.title,
-                canvas.description,
-                &canvas.colors,
-                canvas_proposer,
-                contributors,
-                completion_time,
-                canvas_proposer,
-                clock,
-                ctx
-            );
-
-            // 경매 정산 이벤트 발생 (proposer가 소유자가 됨)
             events::emit_auction_settled(
                 canvas_id,
-                canvas_proposer, // proposer가 최종 소유자
-                0, // 낙찰가 0
-                nft_id, // 실제 발행된 NFT ID 사용
+                canvas_proposer, // proposer가 받음
+                0, // 낙찰가 없음
+                canvas_id,
                 clock::timestamp_ms(clock)
             );
         };
     }
+
+    /// Canvas 소유권을 특정 주소로 이전
+    fun transfer_canvas_ownership(canvas: &mut Canvas, new_owner: address, clock: &Clock) {
+        let current_time = clock::timestamp_ms(clock);
+        
+        // Canvas 소유권 이전 정보 업데이트
+        canvas.auction_winner = option::some(new_owner);
+        canvas.is_transferred = true;
+        canvas.transferred_to = option::some(new_owner);
+        canvas.transfer_time = option::some(current_time);
+        
+        // Canvas 소유권 이전 이벤트 발생
+        events::emit_canvas_transferred(
+            object::id(canvas),
+            new_owner,
+            current_time
+        );
+    }
+
+    /// Canvas 데이터를 복사하여 새로운 Owned Object 생성
+    public fun create_owned_canvas_copy(
+        canvas: &Canvas,
+        recipient: address, 
+        ctx: &mut TxContext
+    ): OwnedCanvas {
+        // Canvas가 이전되었는지 확인
+        assert!(canvas.is_transferred, ECanvasNotTransferred);
+        assert!(option::is_some(&canvas.transferred_to), ECanvasNotTransferred);
+        
+        let intended_recipient = *option::borrow(&canvas.transferred_to);
+        assert!(recipient == intended_recipient, ENotAuthorizedRecipient);
+        
+        // 새로운 Owned Canvas 생성
+        OwnedCanvas {
+            id: object::new(ctx),
+            original_canvas_id: object::id(canvas),
+            title: canvas.title,
+            description: canvas.description,
+            proposer: canvas.proposer,
+            colors: canvas.colors,
+            pixel_count: canvas.pixel_count,
+            completion_time: canvas.completion_time,
+            svg_data: canvas.svg_data,
+            auction_winner: canvas.auction_winner,
+            transfer_time: canvas.transfer_time,
+        }
+    }
+
+    /// 낙찰자가 소유권을 받기 위해 호출하는 함수
+    public entry fun claim_canvas_ownership(
+        canvas: &Canvas,
+        clock: &Clock,
+        ctx: &mut TxContext
+    ) {
+        let sender = tx_context::sender(ctx);
+        let owned_canvas = create_owned_canvas_copy(canvas, sender, ctx);
+        let owned_id = object::id(&owned_canvas);
+        
+        // Owned Canvas를 낙찰자에게 전송
+        transfer::transfer(owned_canvas, sender);
+        
+        // 소유권 청구 이벤트 발생 (새 이벤트 함수 필요)
+        events::emit_canvas_transferred(
+            object::id(canvas),
+            sender,
+            clock::timestamp_ms(clock)
+        );
+    }
+
+    /// Canvas 비활성화 (원본 삭제 대신)
+    public fun deactivate_shared_canvas(canvas: &mut Canvas, clock: &Clock) {
+        canvas.is_transferred = true;
+        canvas.transfer_time = option::some(clock::timestamp_ms(clock));
+    }
+
 
     // ===== 정보 조회 함수들 =====
 
@@ -516,6 +588,9 @@ module pixel_art::canvas {
             auction: option::none(),
             svg_data: option::none(),
             auction_winner: option::none(),
+            is_transferred: false,
+            transferred_to: option::none(),
+            transfer_time: option::none(),
         }
     }
 

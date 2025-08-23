@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit'
 import { Transaction } from '@mysten/sui/transactions'
 import { toast } from 'react-hot-toast'
-import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE } from '@/utils/sui'
+import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE, settleAuctionTransaction, canSettleAuctionTransaction, distributeRevenueTransaction } from '@/utils/sui'
 
 interface Canvas {
   id: string
@@ -11,10 +11,15 @@ interface Canvas {
   progress: number
   contributors: number
   timeLeft: string
-  status: 'active' | 'completed' | 'auctioning'
+  status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' | 'transferred'
   previewColors: string[]
   highestBid?: string
   creationTime?: number
+  endTime?: number
+  canSettle?: boolean
+  canClaim?: boolean
+  auctionWinner?: string
+  isTransferred?: boolean
 }
 
 export default function AuctionPage() {
@@ -29,6 +34,8 @@ export default function AuctionPage() {
   const [canvases, setCanvases] = useState<Canvas[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isSettling, setIsSettling] = useState<string | null>(null)
+  const [isClaiming, setIsClaiming] = useState<string | null>(null)
 
   // Fetch completed canvases that are ready for auction
   const fetchCompletedCanvases = async () => {
@@ -66,6 +73,10 @@ export default function AuctionPage() {
 
             if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
               const fields = canvasObject.data.content.fields as any
+              const packageId = canvasObject.data.type?.split('::')[0]
+              const isOldPackage = packageId !== import.meta.env.VITE_PACKAGE_ID
+              
+              console.log('Package info:', { packageId, isOldPackage, currentPackage: import.meta.env.VITE_PACKAGE_ID })
               
               // Only include completed canvases
               const isCompleted = fields.is_completed || false
@@ -75,17 +86,89 @@ export default function AuctionPage() {
               const pixelCount = parseInt(fields.pixel_count || '0')
               const progress = Math.round((pixelCount / TOTAL_PIXELS) * 100)
               
-              // Determine status
-              let status: 'active' | 'completed' | 'auctioning' = 'completed'
-              if (fields.auction) {
-                status = 'auctioning'
+              // Determine status based on new Canvas structure
+              let status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' | 'transferred' = 'completed'
+              let endTime = 0
+              let canSettle = false
+              let canClaim = false
+              let auctionWinner = null
+              let isTransferred = false
+              
+              // Check if canvas is transferred (only for new package)
+              if (!isOldPackage) {
+                isTransferred = fields.is_transferred || false
+                
+                // Parse auction winner (Option<address> field)
+                if (fields.auction_winner && typeof fields.auction_winner === 'object') {
+                  if ('vec' in fields.auction_winner && fields.auction_winner.vec.length > 0) {
+                    auctionWinner = fields.auction_winner.vec[0]
+                  }
+                } else if (fields.auction_winner && typeof fields.auction_winner === 'string') {
+                  auctionWinner = fields.auction_winner
+                }
+              } else {
+                // For old package, check if auction exists and is settled
+                if (fields.auction && fields.auction.fields) {
+                  const isSettled = fields.auction.fields.is_settled || false
+                  if (isSettled) {
+                    isTransferred = true
+                    // For old package, get winner from auction fields
+                    if (fields.auction.fields.highest_bidder && typeof fields.auction.fields.highest_bidder === 'object') {
+                      if ('vec' in fields.auction.fields.highest_bidder && fields.auction.fields.highest_bidder.vec.length > 0) {
+                        auctionWinner = fields.auction.fields.highest_bidder.vec[0]
+                      }
+                    } else if (fields.auction.fields.highest_bidder && typeof fields.auction.fields.highest_bidder === 'string') {
+                      auctionWinner = fields.auction.fields.highest_bidder
+                    }
+                  }
+                }
+              }
+
+              console.log('Canvas debug:', {
+                id: canvasId,
+                title: fields.title,
+                isTransferred,
+                auctionWinner,
+                rawAuctionWinner: fields.auction_winner,
+                currentUserAddress: account?.address,
+                isCurrentUserWinner: account?.address === auctionWinner,
+                allFields: fields
+              })
+              
+              if (fields.auction && fields.auction.fields) {
+                endTime = parseInt(fields.auction.fields.end_time || '0')
+                const now = Date.now()
+                
+                if (endTime > now) {
+                  status = 'auctioning'
+                } else if (isTransferred) {
+                  // Canvas has been transferred after auction settlement
+                  status = 'transferred'
+                  // Check if current user can claim ownership (will be checked in render)
+                  canClaim = true
+                } else {
+                  // Auction ended but not yet settled
+                  status = 'ended'
+                  canSettle = true
+                }
+              } else if (isTransferred) {
+                status = 'settled'
               }
 
               // Get time info
               let timeLeft = 'Completed'
-              if (status === 'auctioning' && fields.auction) {
-                const endTime = parseInt(fields.auction.fields?.end_time || '0')
+              if (status === 'auctioning') {
                 timeLeft = getTimeRemaining(endTime)
+              } else if (status === 'ended') {
+                timeLeft = 'Auction Ended'
+              } else if (status === 'settled') {
+                timeLeft = 'Settled'
+              } else if (status === 'transferred') {
+                if (account && auctionWinner === account.address) {
+                  timeLeft = 'Ready to Claim!'
+                } else {
+                  timeLeft = 'Awaiting Winner'
+                }
               }
 
               // Generate preview colors from pixel data
@@ -119,7 +202,12 @@ export default function AuctionPage() {
                 status,
                 previewColors,
                 highestBid,
-                creationTime: parseInt(event.timestampMs || '0')
+                creationTime: parseInt(event.timestampMs || '0'),
+                endTime,
+                canSettle,
+                canClaim,
+                auctionWinner,
+                isTransferred
               })
             }
           } catch (error) {
@@ -215,11 +303,104 @@ export default function AuctionPage() {
     setBidAmount('')
   }
 
+  const handleSettleAuction = async (canvas: Canvas) => {
+    if (!account) {
+      toast.error('Please connect your wallet')
+      return
+    }
+
+    setIsSettling(canvas.id)
+
+    try {
+      const tx = settleAuctionTransaction(canvas.id)
+
+      signAndExecute(
+        {
+          transaction: tx,
+        },
+        {
+          onSuccess: (result: any) => {
+            console.log('Auction settled successfully:', result)
+            toast.success('Auction settled successfully!')
+            // Refresh the canvas list to show updated status
+            fetchCompletedCanvases()
+          },
+          onError: (error: any) => {
+            console.error('Error settling auction:', error)
+            toast.error('Failed to settle auction')
+          },
+        }
+      )
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('Failed to settle auction')
+    } finally {
+      setIsSettling(null)
+    }
+  }
+
+  const handleClaimOwnership = async (canvas: Canvas) => {
+    if (!account) {
+      toast.error('Please connect your wallet')
+      return
+    }
+
+    if (!canvas.canClaim) {
+      toast.error('This canvas is not ready for claiming')
+      return
+    }
+
+    if (!canvas.auctionWinner || canvas.auctionWinner !== account.address) {
+      toast.error('You are not the auction winner')
+      return
+    }
+
+    setIsClaiming(canvas.id)
+
+    try {
+      const tx = new Transaction()
+      
+      tx.moveCall({
+        target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::claim_canvas_ownership`,
+        arguments: [
+          tx.object(canvas.id),
+          tx.object('0x6'), // Clock object
+        ],
+      })
+
+      signAndExecute(
+        {
+          transaction: tx,
+        },
+        {
+          onSuccess: (result: any) => {
+            console.log('Canvas ownership claimed successfully:', result)
+            toast.success('Canvas ownership claimed! You now own the canvas!')
+            // Refresh the canvas list to show updated status
+            fetchCompletedCanvases()
+          },
+          onError: (error: any) => {
+            console.error('Error claiming canvas ownership:', error)
+            toast.error('Failed to claim canvas ownership')
+          },
+        }
+      )
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('Failed to claim canvas ownership')
+    } finally {
+      setIsClaiming(null)
+    }
+  }
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'active': return 'text-sui-green'
       case 'completed': return 'text-gray-400'
       case 'auctioning': return 'text-sui-orange'
+      case 'ended': return 'text-red-400'
+      case 'settled': return 'text-green-400'
+      case 'transferred': return 'text-purple-400'
       default: return 'text-gray-400'
     }
   }
@@ -229,6 +410,9 @@ export default function AuctionPage() {
       case 'active': return 'bg-sui-green/20 text-sui-green border-sui-green/30'
       case 'completed': return 'bg-gray-600/20 text-gray-400 border-gray-600/30'
       case 'auctioning': return 'bg-sui-orange/20 text-sui-orange border-sui-orange/30'
+      case 'ended': return 'bg-red-500/20 text-red-400 border-red-500/30'
+      case 'settled': return 'bg-green-500/20 text-green-400 border-green-500/30'
+      case 'transferred': return 'bg-purple-500/20 text-purple-400 border-purple-500/30'
       default: return 'bg-gray-600/20 text-gray-400 border-gray-600/30'
     }
   }
@@ -350,9 +534,40 @@ export default function AuctionPage() {
                           Place Bid
                         </button>
                       )}
+                      {canvas.status === 'ended' && canvas.canSettle && (
+                        <button 
+                          onClick={() => handleSettleAuction(canvas)}
+                          disabled={isSettling === canvas.id}
+                          className="w-full bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-medium py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isSettling === canvas.id ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                              Settling...
+                            </div>
+                          ) : (
+                            'Settle Auction'
+                          )}
+                        </button>
+                      )}
+                      {canvas.status === 'transferred' && canvas.canClaim && account && canvas.auctionWinner === account.address && (
+                        <button className="w-full border border-red-500 text-red-400 font-medium py-2 rounded-lg cursor-default">
+                          Old Contract - Cannot Claim
+                        </button>
+                      )}
+                      {canvas.status === 'transferred' && canvas.canClaim && (!account || canvas.auctionWinner !== account.address) && (
+                        <button className="w-full border border-purple-500 text-purple-400 font-medium py-2 rounded-lg cursor-default">
+                          {canvas.auctionWinner ? `Waiting for ${formatAddress(canvas.auctionWinner)} to claim` : 'Waiting for winner to claim'}
+                        </button>
+                      )}
+                      {canvas.status === 'settled' && (
+                        <button className="w-full border border-green-500 text-green-400 font-medium py-2 rounded-lg cursor-default">
+                          Canvas Owned
+                        </button>
+                      )}
                       {canvas.status === 'completed' && (
                         <button className="w-full border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white font-medium py-2 rounded-lg transition-all duration-200">
-                          View NFT
+                          View Canvas
                         </button>
                       )}
                     </div>
@@ -464,9 +679,11 @@ export default function AuctionPage() {
                   <h4 className="text-white font-medium mb-3">Auction Rules</h4>
                   <ul className="space-y-1 text-sm text-gray-400">
                     <li>• Each bid must be higher than the current bid</li>
-                    <li>• Winner receives the NFT of the canvas</li>
-                    <li>• 90% of proceeds go to contributors</li>
-                    <li>• 10% goes to canvas proposer</li>
+                    <li>• Winner gets ownership of the original Canvas</li>
+                    <li>• 80% of proceeds go to pixel contributors</li>
+                    <li>• 15% goes to canvas proposer</li>
+                    <li>• 5% goes to platform</li>
+                    <li>• Winner must claim ownership after auction ends</li>
                   </ul>
                 </div>
               </div>

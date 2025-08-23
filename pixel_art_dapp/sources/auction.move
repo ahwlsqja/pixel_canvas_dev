@@ -17,6 +17,7 @@ module pixel_art::auction {
     const EBidTooLow: u64 = 2;
     const EAuctionNotEnded: u64 = 3;
     const EAuctionAlreadySettled: u64 = 4;
+    const EInsufficientFunds: u64 = 5;
 
     // ===== 상수 =====
     const AUCTION_DURATION_MS: u64 = 60000; // 1분
@@ -24,7 +25,7 @@ module pixel_art::auction {
     // ===== 경매 구조체 =====
     
     /// 경매 정보
-    public struct Auction has store, drop {
+    public struct Auction has store {
         /// 경매 시작 시간
         start_time: u64,
         /// 경매 종료 시간
@@ -33,6 +34,8 @@ module pixel_art::auction {
         highest_bidder: Option<address>,
         /// 현재 최고 입찰가
         highest_bid: u64,
+        /// 입찰금 저장소 (실제 코인 관리)
+        bid_vault: Option<Coin<SUI>>,
         /// 경매 정산 여부
         is_settled: bool,
     }
@@ -47,6 +50,7 @@ module pixel_art::auction {
             end_time: current_time + AUCTION_DURATION_MS,
             highest_bidder: option::none(),
             highest_bid: 0,
+            bid_vault: option::none(),
             is_settled: false,
         }
     }
@@ -91,16 +95,31 @@ module pixel_art::auction {
         let min_bid = economics::calculate_min_bid(auction.highest_bid);
         assert!(bid_amount >= min_bid, EBidTooLow);
 
-        // 이전 최고 입찰자에게 환불 (실제로는 별도 vault에서 관리)
+        // 기존 vault에서 코인 추출 (있다면)
+        let mut current_vault = if (option::is_some(&auction.bid_vault)) {
+            option::extract(&mut auction.bid_vault)
+        } else {
+            coin::zero<SUI>(ctx)
+        };
+
+        // 이전 최고 입찰자에게 환불
         let previous_bidder = auction.highest_bidder;
         let previous_amount = auction.highest_bid;
+        
+        if (option::is_some(&previous_bidder) && previous_amount > 0) {
+            let refund = coin::split(&mut current_vault, previous_amount, ctx);
+            transfer::public_transfer(refund, *option::borrow(&previous_bidder));
+        };
+
+        // 새 입찰금을 vault에 추가
+        coin::join(&mut current_vault, bid_coin);
 
         // 새로운 입찰 정보 업데이트
         auction.highest_bidder = option::some(sender);
         auction.highest_bid = bid_amount;
         
-        // 입찰금은 별도로 관리 (간소화)
-        transfer::public_transfer(bid_coin, @pixel_art); // 임시로 모듈 주소로 전송
+        // vault를 다시 저장 - 기존 vault는 이미 비어있으므로 안전하게 설정
+        option::fill(&mut auction.bid_vault, current_vault);
 
         // 입찰 이벤트 발생
         events::emit_bid_placed(
@@ -121,15 +140,15 @@ module pixel_art::auction {
         current_time >= auction.end_time && !auction.is_settled
     }
 
-    /// 경매 정산 실행 (간소화 버전)
+    /// 경매 정산 실행 및 수익 분배 (경매 구조체 소멸)
     public fun settle_auction(
-        auction: &mut Auction,
-        _canvas_id: ID,
-        _proposer: address,
-        _contributors: &Table<address, u32>,
-        _total_pixels: u32,
+        auction: Auction,  // &mut 대신 소유권으로 받아서 자동 소멸
+        canvas_id: ID,
+        proposer: address,
+        contributors: &Table<address, u32>,
+        total_pixels: u32,
         clock: &Clock,
-        _ctx: &mut TxContext
+        ctx: &mut TxContext
     ): (Option<address>, u64) {
         let current_time = clock::timestamp_ms(clock);
         
@@ -137,18 +156,74 @@ module pixel_art::auction {
         assert!(current_time >= auction.end_time, EAuctionNotEnded);
         assert!(!auction.is_settled, EAuctionAlreadySettled);
 
-        auction.is_settled = true;
+        // 경매 구조체 분해 (자동 정리)
+        let Auction {
+            start_time: _,
+            end_time: _,
+            highest_bidder,
+            highest_bid,
+            bid_vault,
+            is_settled: _,
+        } = auction;
 
-        if (option::is_some(&auction.highest_bidder) && auction.highest_bid > 0) {
-            let winner = *option::borrow(&auction.highest_bidder);
-            let final_amount = auction.highest_bid;
+        if (option::is_some(&highest_bidder) && highest_bid > 0 && option::is_some(&bid_vault)) {
+            let winner = *option::borrow(&highest_bidder);
+            let final_amount = highest_bid;
 
-            // 수익 분배는 간소화 (실제로는 별도 vault에서 처리)
-            // economics::distribute_revenue 호출하지 않음
+            // 입찰금 vault에서 코인 추출
+            let mut vault = option::destroy_some(bid_vault);
+            
+            // 실제 수익 분배 실행
+            let _distribution = economics::distribute_revenue(
+                &mut vault,
+                canvas_id,
+                proposer,
+                contributors,
+                total_pixels,
+                ctx
+            );
+
+            // 남은 코인(플랫폼 수수료)은 모듈로 전송
+            if (coin::value(&vault) > 0) {
+                transfer::public_transfer(vault, @pixel_art);
+            } else {
+                coin::destroy_zero(vault);
+            };
+
+            // 정산 완료 이벤트 발생 (NFT ID는 임시로 canvas_id 사용)
+            events::emit_auction_settled(
+                canvas_id,
+                winner,
+                final_amount,
+                canvas_id, // NFT ID (실제로는 생성된 NFT ID여야 함)
+                clock::timestamp_ms(clock)
+            );
+
+            // highest_bidder는 이미 사용했으므로 추가 정리 불필요
 
             (option::some(winner), final_amount)
         } else {
-            // 입찰자가 없는 경우
+            // 입찰자가 없는 경우 - 모든 옵션 정리
+            if (option::is_some(&highest_bidder)) {
+                option::destroy_some(highest_bidder);
+            } else {
+                option::destroy_none(highest_bidder);
+            };
+
+            if (option::is_some(&bid_vault)) {
+                let vault = option::destroy_some(bid_vault);
+                coin::destroy_zero(vault);
+            } else {
+                option::destroy_none(bid_vault);
+            };
+
+            events::emit_auction_settled(
+                canvas_id,
+                @0x0, // 더미 주소 (입찰자 없음)
+                0,
+                canvas_id,
+                clock::timestamp_ms(clock)
+            );
             (option::none(), 0)
         }
     }
@@ -195,7 +270,11 @@ module pixel_art::auction {
     }
 
     public fun get_bid_vault_balance(auction: &Auction): u64 {
-        auction.highest_bid // 간소화: 현재 최고 입찰가 반환
+        if (option::is_some(&auction.bid_vault)) {
+            coin::value(option::borrow(&auction.bid_vault))
+        } else {
+            0
+        }
     }
 
     // ===== 경매 상태 확인 =====
@@ -256,6 +335,7 @@ module pixel_art::auction {
             end_time: start_time + AUCTION_DURATION_MS,
             highest_bidder: option::none(),
             highest_bid: 0,
+            bid_vault: option::none(),
             is_settled: false,
         }
     }
@@ -273,6 +353,7 @@ module pixel_art::auction {
             end_time: start_time + AUCTION_DURATION_MS,
             highest_bidder: option::some(bidder),
             highest_bid: bid_amount,
+            bid_vault: option::none(),
             is_settled: false,
         }
     }
