@@ -11,12 +11,15 @@ interface Canvas {
   progress: number
   contributors: number
   timeLeft: string
-  status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled'
+  status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' | 'transferred'
   previewColors: string[]
   highestBid?: string
   creationTime?: number
   endTime?: number
   canSettle?: boolean
+  canClaim?: boolean
+  auctionWinner?: string
+  isTransferred?: boolean
 }
 
 export default function AuctionPage() {
@@ -32,6 +35,7 @@ export default function AuctionPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isSettling, setIsSettling] = useState<string | null>(null)
+  const [isClaiming, setIsClaiming] = useState<string | null>(null)
 
   // Fetch completed canvases that are ready for auction
   const fetchCompletedCanvases = async () => {
@@ -78,27 +82,39 @@ export default function AuctionPage() {
               const pixelCount = parseInt(fields.pixel_count || '0')
               const progress = Math.round((pixelCount / TOTAL_PIXELS) * 100)
               
-              // Determine status
-              let status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' = 'completed'
+              // Determine status based on new Canvas structure
+              let status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' | 'transferred' = 'completed'
               let endTime = 0
               let canSettle = false
+              let canClaim = false
+              let auctionWinner = null
+              let isTransferred = false
               
-              if (fields.auction) {
-                endTime = parseInt(fields.auction.fields?.end_time || '0')
+              // Check if canvas is transferred
+              isTransferred = fields.is_transferred || false
+              auctionWinner = fields.auction_winner || null
+              
+              if (fields.auction && fields.auction.fields) {
+                endTime = parseInt(fields.auction.fields.end_time || '0')
                 const now = Date.now()
                 
                 if (endTime > now) {
                   status = 'auctioning'
-                } else {
-                  // Check if auction is settled
-                  const isSettled = fields.auction.fields?.is_settled || false
-                  if (isSettled) {
-                    status = 'settled'
+                } else if (isTransferred) {
+                  // Check if current user can claim ownership
+                  if (account && auctionWinner && account.address === auctionWinner) {
+                    status = 'transferred'
+                    canClaim = true
                   } else {
-                    status = 'ended'
-                    canSettle = true
+                    status = 'settled'
                   }
+                } else {
+                  // Auction ended but not yet settled
+                  status = 'ended'
+                  canSettle = true
                 }
+              } else if (isTransferred) {
+                status = 'settled'
               }
 
               // Get time info
@@ -109,6 +125,8 @@ export default function AuctionPage() {
                 timeLeft = 'Auction Ended'
               } else if (status === 'settled') {
                 timeLeft = 'Settled'
+              } else if (status === 'transferred') {
+                timeLeft = 'Ready to Claim'
               }
 
               // Generate preview colors from pixel data
@@ -144,7 +162,10 @@ export default function AuctionPage() {
                 highestBid,
                 creationTime: parseInt(event.timestampMs || '0'),
                 endTime,
-                canSettle
+                canSettle,
+                canClaim,
+                auctionWinner,
+                isTransferred
               })
             }
           } catch (error) {
@@ -276,6 +297,55 @@ export default function AuctionPage() {
     }
   }
 
+  const handleClaimOwnership = async (canvas: Canvas) => {
+    if (!account) {
+      toast.error('Please connect your wallet')
+      return
+    }
+
+    if (!canvas.canClaim) {
+      toast.error('You cannot claim this canvas')
+      return
+    }
+
+    setIsClaiming(canvas.id)
+
+    try {
+      const tx = new Transaction()
+      
+      tx.moveCall({
+        target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::claim_canvas_ownership`,
+        arguments: [
+          tx.object(canvas.id),
+          tx.object('0x6'), // Clock object
+        ],
+      })
+
+      signAndExecute(
+        {
+          transaction: tx,
+        },
+        {
+          onSuccess: (result: any) => {
+            console.log('Canvas ownership claimed successfully:', result)
+            toast.success('Canvas ownership claimed! You now own the canvas!')
+            // Refresh the canvas list to show updated status
+            fetchCompletedCanvases()
+          },
+          onError: (error: any) => {
+            console.error('Error claiming canvas ownership:', error)
+            toast.error('Failed to claim canvas ownership')
+          },
+        }
+      )
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('Failed to claim canvas ownership')
+    } finally {
+      setIsClaiming(null)
+    }
+  }
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'active': return 'text-sui-green'
@@ -283,6 +353,7 @@ export default function AuctionPage() {
       case 'auctioning': return 'text-sui-orange'
       case 'ended': return 'text-red-400'
       case 'settled': return 'text-green-400'
+      case 'transferred': return 'text-purple-400'
       default: return 'text-gray-400'
     }
   }
@@ -294,6 +365,7 @@ export default function AuctionPage() {
       case 'auctioning': return 'bg-sui-orange/20 text-sui-orange border-sui-orange/30'
       case 'ended': return 'bg-red-500/20 text-red-400 border-red-500/30'
       case 'settled': return 'bg-green-500/20 text-green-400 border-green-500/30'
+      case 'transferred': return 'bg-purple-500/20 text-purple-400 border-purple-500/30'
       default: return 'bg-gray-600/20 text-gray-400 border-gray-600/30'
     }
   }
@@ -431,14 +503,30 @@ export default function AuctionPage() {
                           )}
                         </button>
                       )}
+                      {canvas.status === 'transferred' && canvas.canClaim && (
+                        <button 
+                          onClick={() => handleClaimOwnership(canvas)}
+                          disabled={isClaiming === canvas.id}
+                          className="w-full bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white font-medium py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isClaiming === canvas.id ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                              Claiming...
+                            </div>
+                          ) : (
+                            'Claim Canvas'
+                          )}
+                        </button>
+                      )}
                       {canvas.status === 'settled' && (
                         <button className="w-full border border-green-500 text-green-400 font-medium py-2 rounded-lg cursor-default">
-                          Auction Settled
+                          Canvas Owned
                         </button>
                       )}
                       {canvas.status === 'completed' && (
                         <button className="w-full border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white font-medium py-2 rounded-lg transition-all duration-200">
-                          View NFT
+                          View Canvas
                         </button>
                       )}
                     </div>
@@ -550,9 +638,11 @@ export default function AuctionPage() {
                   <h4 className="text-white font-medium mb-3">Auction Rules</h4>
                   <ul className="space-y-1 text-sm text-gray-400">
                     <li>• Each bid must be higher than the current bid</li>
-                    <li>• Winner receives the NFT of the canvas</li>
-                    <li>• 90% of proceeds go to contributors</li>
-                    <li>• 10% goes to canvas proposer</li>
+                    <li>• Winner gets ownership of the original Canvas</li>
+                    <li>• 80% of proceeds go to pixel contributors</li>
+                    <li>• 15% goes to canvas proposer</li>
+                    <li>• 5% goes to platform</li>
+                    <li>• Winner must claim ownership after auction ends</li>
                   </ul>
                 </div>
               </div>
