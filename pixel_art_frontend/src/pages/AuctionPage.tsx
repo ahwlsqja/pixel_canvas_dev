@@ -73,6 +73,10 @@ export default function AuctionPage() {
 
             if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
               const fields = canvasObject.data.content.fields as any
+              const packageId = canvasObject.data.type?.split('::')[0]
+              const isOldPackage = packageId !== import.meta.env.VITE_PACKAGE_ID
+              
+              console.log('Package info:', { packageId, isOldPackage, currentPackage: import.meta.env.VITE_PACKAGE_ID })
               
               // Only include completed canvases
               const isCompleted = fields.is_completed || false
@@ -90,9 +94,46 @@ export default function AuctionPage() {
               let auctionWinner = null
               let isTransferred = false
               
-              // Check if canvas is transferred
-              isTransferred = fields.is_transferred || false
-              auctionWinner = fields.auction_winner || null
+              // Check if canvas is transferred (only for new package)
+              if (!isOldPackage) {
+                isTransferred = fields.is_transferred || false
+                
+                // Parse auction winner (Option<address> field)
+                if (fields.auction_winner && typeof fields.auction_winner === 'object') {
+                  if ('vec' in fields.auction_winner && fields.auction_winner.vec.length > 0) {
+                    auctionWinner = fields.auction_winner.vec[0]
+                  }
+                } else if (fields.auction_winner && typeof fields.auction_winner === 'string') {
+                  auctionWinner = fields.auction_winner
+                }
+              } else {
+                // For old package, check if auction exists and is settled
+                if (fields.auction && fields.auction.fields) {
+                  const isSettled = fields.auction.fields.is_settled || false
+                  if (isSettled) {
+                    isTransferred = true
+                    // For old package, get winner from auction fields
+                    if (fields.auction.fields.highest_bidder && typeof fields.auction.fields.highest_bidder === 'object') {
+                      if ('vec' in fields.auction.fields.highest_bidder && fields.auction.fields.highest_bidder.vec.length > 0) {
+                        auctionWinner = fields.auction.fields.highest_bidder.vec[0]
+                      }
+                    } else if (fields.auction.fields.highest_bidder && typeof fields.auction.fields.highest_bidder === 'string') {
+                      auctionWinner = fields.auction.fields.highest_bidder
+                    }
+                  }
+                }
+              }
+
+              console.log('Canvas debug:', {
+                id: canvasId,
+                title: fields.title,
+                isTransferred,
+                auctionWinner,
+                rawAuctionWinner: fields.auction_winner,
+                currentUserAddress: account?.address,
+                isCurrentUserWinner: account?.address === auctionWinner,
+                allFields: fields
+              })
               
               if (fields.auction && fields.auction.fields) {
                 endTime = parseInt(fields.auction.fields.end_time || '0')
@@ -101,13 +142,10 @@ export default function AuctionPage() {
                 if (endTime > now) {
                   status = 'auctioning'
                 } else if (isTransferred) {
-                  // Check if current user can claim ownership
-                  if (account && auctionWinner && account.address === auctionWinner) {
-                    status = 'transferred'
-                    canClaim = true
-                  } else {
-                    status = 'settled'
-                  }
+                  // Canvas has been transferred after auction settlement
+                  status = 'transferred'
+                  // Check if current user can claim ownership (will be checked in render)
+                  canClaim = true
                 } else {
                   // Auction ended but not yet settled
                   status = 'ended'
@@ -126,7 +164,11 @@ export default function AuctionPage() {
               } else if (status === 'settled') {
                 timeLeft = 'Settled'
               } else if (status === 'transferred') {
-                timeLeft = 'Ready to Claim'
+                if (account && auctionWinner === account.address) {
+                  timeLeft = 'Ready to Claim!'
+                } else {
+                  timeLeft = 'Awaiting Winner'
+                }
               }
 
               // Generate preview colors from pixel data
@@ -304,7 +346,12 @@ export default function AuctionPage() {
     }
 
     if (!canvas.canClaim) {
-      toast.error('You cannot claim this canvas')
+      toast.error('This canvas is not ready for claiming')
+      return
+    }
+
+    if (!canvas.auctionWinner || canvas.auctionWinner !== account.address) {
+      toast.error('You are not the auction winner')
       return
     }
 
@@ -503,20 +550,14 @@ export default function AuctionPage() {
                           )}
                         </button>
                       )}
-                      {canvas.status === 'transferred' && canvas.canClaim && (
-                        <button 
-                          onClick={() => handleClaimOwnership(canvas)}
-                          disabled={isClaiming === canvas.id}
-                          className="w-full bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white font-medium py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {isClaiming === canvas.id ? (
-                            <div className="flex items-center justify-center gap-2">
-                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                              Claiming...
-                            </div>
-                          ) : (
-                            'Claim Canvas'
-                          )}
+                      {canvas.status === 'transferred' && canvas.canClaim && account && canvas.auctionWinner === account.address && (
+                        <button className="w-full border border-red-500 text-red-400 font-medium py-2 rounded-lg cursor-default">
+                          Old Contract - Cannot Claim
+                        </button>
+                      )}
+                      {canvas.status === 'transferred' && canvas.canClaim && (!account || canvas.auctionWinner !== account.address) && (
+                        <button className="w-full border border-purple-500 text-purple-400 font-medium py-2 rounded-lg cursor-default">
+                          {canvas.auctionWinner ? `Waiting for ${formatAddress(canvas.auctionWinner)} to claim` : 'Waiting for winner to claim'}
                         </button>
                       )}
                       {canvas.status === 'settled' && (
