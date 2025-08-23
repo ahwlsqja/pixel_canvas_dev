@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useSuiClient } from '@mysten/dapp-kit'
-import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE } from '@/utils/sui'
+import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS } from '@/utils/sui'
 
 interface Canvas {
   id: string
@@ -10,15 +10,17 @@ interface Canvas {
   progress: number
   contributors: number
   timeLeft: string
-  status: 'active' | 'completed' | 'auctioning'
+  status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' | 'transferred'
   previewColors: string[]
   highestBid?: string
   creationTime?: number
+  auctionWinner?: string
+  isTransferred?: boolean
 }
 
 export default function CanvasList() {
   const client = useSuiClient()
-  const [filter, setFilter] = useState<'all' | 'active' | 'completed' | 'auctioning'>('all')
+  const [filter, setFilter] = useState<'all' | 'active' | 'completed' | 'auctioning' | 'ended' | 'settled'>('all')
   const [sortBy, setSortBy] = useState<'newest' | 'progress' | 'contributors' | 'ending'>('newest')
   const [canvases, setCanvases] = useState<Canvas[]>([])
   const [loading, setLoading] = useState(true)

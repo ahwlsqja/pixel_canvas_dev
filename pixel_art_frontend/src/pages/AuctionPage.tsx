@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit'
 import { Transaction } from '@mysten/sui/transactions'
 import { toast } from 'react-hot-toast'
-import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, CANVAS_SIZE, settleAuctionTransaction, canSettleAuctionTransaction, distributeRevenueTransaction } from '@/utils/sui'
+import { formatAddress, numberToColor, getTimeRemaining, TOTAL_PIXELS, settleAuctionTransaction } from '@/utils/sui'
 
 interface Canvas {
   id: string
@@ -74,9 +74,7 @@ export default function AuctionPage() {
             if (canvasObject.data?.content && 'fields' in canvasObject.data.content) {
               const fields = canvasObject.data.content.fields as any
               const packageId = canvasObject.data.type?.split('::')[0]
-              const isOldPackage = packageId !== import.meta.env.VITE_PACKAGE_ID
-              
-              console.log('Package info:', { packageId, isOldPackage, currentPackage: import.meta.env.VITE_PACKAGE_ID })
+              const isNewPackage = packageId === import.meta.env.VITE_PACKAGE_ID
               
               // Only include completed canvases
               const isCompleted = fields.is_completed || false
@@ -86,16 +84,17 @@ export default function AuctionPage() {
               const pixelCount = parseInt(fields.pixel_count || '0')
               const progress = Math.round((pixelCount / TOTAL_PIXELS) * 100)
               
-              // Determine status based on new Canvas structure
+              // Initialize status variables
               let status: 'active' | 'completed' | 'auctioning' | 'ended' | 'settled' | 'transferred' = 'completed'
               let endTime = 0
               let canSettle = false
               let canClaim = false
               let auctionWinner = null
               let isTransferred = false
-              
-              // Check if canvas is transferred (only for new package)
-              if (!isOldPackage) {
+
+              // Handle new package vs old package logic
+              if (isNewPackage) {
+                // New package: has is_transferred and auction_winner fields
                 isTransferred = fields.is_transferred || false
                 
                 // Parse auction winner (Option<address> field)
@@ -106,68 +105,67 @@ export default function AuctionPage() {
                 } else if (fields.auction_winner && typeof fields.auction_winner === 'string') {
                   auctionWinner = fields.auction_winner
                 }
-              } else {
-                // For old package, check if auction exists and is settled
+
+                // Determine status for new package
                 if (fields.auction && fields.auction.fields) {
+                  endTime = parseInt(fields.auction.fields.end_time || '0')
+                  const now = Date.now()
+                  
+                  if (endTime > now) {
+                    status = 'auctioning'
+                  } else if (isTransferred) {
+                    // Check if user is winner and can claim
+                    if (account && auctionWinner === account.address) {
+                      status = 'transferred'
+                      canClaim = true
+                    } else {
+                      status = 'settled'  // Others see it as settled
+                    }
+                  } else {
+                    status = 'ended'
+                    canSettle = true
+                  }
+                } else if (isTransferred) {
+                  // Canvas transferred but no active auction
+                  status = 'settled'
+                }
+              } else {
+                // Old package: check auction.is_settled field
+                if (fields.auction && fields.auction.fields) {
+                  endTime = parseInt(fields.auction.fields.end_time || '0')
+                  const now = Date.now()
                   const isSettled = fields.auction.fields.is_settled || false
-                  if (isSettled) {
-                    isTransferred = true
-                    // For old package, get winner from auction fields
+                  
+                  if (endTime > now) {
+                    status = 'auctioning'
+                  } else if (isSettled) {
+                    status = 'settled'  // Old package = NFT already issued
+                    // Get winner from auction for display
                     if (fields.auction.fields.highest_bidder && typeof fields.auction.fields.highest_bidder === 'object') {
                       if ('vec' in fields.auction.fields.highest_bidder && fields.auction.fields.highest_bidder.vec.length > 0) {
                         auctionWinner = fields.auction.fields.highest_bidder.vec[0]
                       }
-                    } else if (fields.auction.fields.highest_bidder && typeof fields.auction.fields.highest_bidder === 'string') {
-                      auctionWinner = fields.auction.fields.highest_bidder
                     }
+                  } else {
+                    status = 'ended'
+                    canSettle = true
                   }
                 }
               }
 
-              console.log('Canvas debug:', {
-                id: canvasId,
-                title: fields.title,
-                isTransferred,
-                auctionWinner,
-                rawAuctionWinner: fields.auction_winner,
-                currentUserAddress: account?.address,
-                isCurrentUserWinner: account?.address === auctionWinner,
-                allFields: fields
-              })
-              
-              if (fields.auction && fields.auction.fields) {
-                endTime = parseInt(fields.auction.fields.end_time || '0')
-                const now = Date.now()
-                
-                if (endTime > now) {
-                  status = 'auctioning'
-                } else if (isTransferred) {
-                  // Canvas has been transferred after auction settlement
-                  status = 'transferred'
-                  // Check if current user can claim ownership (will be checked in render)
-                  canClaim = true
-                } else {
-                  // Auction ended but not yet settled
-                  status = 'ended'
-                  canSettle = true
-                }
-              } else if (isTransferred) {
-                status = 'settled'
-              }
-
-              // Get time info
+              // Get time info based on status
               let timeLeft = 'Completed'
               if (status === 'auctioning') {
                 timeLeft = getTimeRemaining(endTime)
               } else if (status === 'ended') {
-                timeLeft = 'Auction Ended'
-              } else if (status === 'settled') {
-                timeLeft = 'Settled'
+                timeLeft = 'Ready to Settle'
               } else if (status === 'transferred') {
-                if (account && auctionWinner === account.address) {
-                  timeLeft = 'Ready to Claim!'
+                timeLeft = 'Ready to Claim!'
+              } else if (status === 'settled') {
+                if (isNewPackage) {
+                  timeLeft = 'Canvas Owned'
                 } else {
-                  timeLeft = 'Awaiting Winner'
+                  timeLeft = 'NFT Issued'
                 }
               }
 
@@ -550,24 +548,42 @@ export default function AuctionPage() {
                           )}
                         </button>
                       )}
-                      {canvas.status === 'transferred' && canvas.canClaim && account && canvas.auctionWinner === account.address && (
-                        <button className="w-full border border-red-500 text-red-400 font-medium py-2 rounded-lg cursor-default">
-                          Old Contract - Cannot Claim
+                      {/* New Package: Canvas Ownership Transfer */}
+                      {canvas.status === 'transferred' && canvas.canClaim && (
+                        <button 
+                          onClick={() => handleClaimOwnership(canvas)}
+                          disabled={isClaiming === canvas.id}
+                          className="w-full bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white font-medium py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isClaiming === canvas.id ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                              Claiming...
+                            </div>
+                          ) : (
+                            'Claim Canvas Ownership'
+                          )}
                         </button>
                       )}
-                      {canvas.status === 'transferred' && canvas.canClaim && (!account || canvas.auctionWinner !== account.address) && (
-                        <button className="w-full border border-purple-500 text-purple-400 font-medium py-2 rounded-lg cursor-default">
-                          {canvas.auctionWinner ? `Waiting for ${formatAddress(canvas.auctionWinner)} to claim` : 'Waiting for winner to claim'}
-                        </button>
-                      )}
-                      {canvas.status === 'settled' && (
+                      
+                      {/* Canvas Owned - only show to actual owner */}
+                      {canvas.status === 'settled' && canvas.auctionWinner && account && canvas.auctionWinner === account.address && (
                         <button className="w-full border border-green-500 text-green-400 font-medium py-2 rounded-lg cursor-default">
-                          Canvas Owned
+                          ✅ You Own This Canvas
                         </button>
                       )}
+                      
+                      {/* Canvas Owned by others */}
+                      {canvas.status === 'settled' && (!account || (canvas.auctionWinner && canvas.auctionWinner !== account.address)) && (
+                        <button className="w-full border border-blue-500 text-blue-400 font-medium py-2 rounded-lg cursor-default">
+                          {canvas.auctionWinner ? `Owned by ${formatAddress(canvas.auctionWinner)}` : 'Canvas Owned'}
+                        </button>
+                      )}
+                      
+                      {/* Fallback for completed status */}
                       {canvas.status === 'completed' && (
                         <button className="w-full border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white font-medium py-2 rounded-lg transition-all duration-200">
-                          View Canvas
+                          View Artwork
                         </button>
                       )}
                     </div>

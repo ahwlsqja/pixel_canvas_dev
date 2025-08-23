@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react'
 import { useCurrentAccount, useSuiClient, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
 import { Canvas, PaintAction, BidAction } from '@/types'
 import { createPaintPixelTransaction, createBidTransaction } from '@/utils/sui'
-import { PACKAGE_ID } from '../utils/sui'
 
 export const useCanvas = () => {
   const account = useCurrentAccount()
@@ -39,10 +38,10 @@ export const useCanvas = () => {
     
     try {
 
-       const result = await client.getOwnedObjects({
-         owner: account?.address || '',
-         filter: { Package: PACKAGE_ID }
-      })
+      //  const result = await client.getOwnedObjects({
+      //    owner: account?.address || '',
+      //    filter: { Package: PACKAGE_ID }
+      // })
       
 
       setCanvases(mockCanvases)
