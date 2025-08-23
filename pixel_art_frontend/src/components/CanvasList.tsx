@@ -280,7 +280,7 @@ export default function CanvasList() {
             >
               {/* Preview */}
               <div className="relative">
-                <div className="grid grid-cols-5 grid-rows-5 h-48 bg-gray-800">
+                <div className="grid grid-cols-8 grid-rows-8 aspect-square bg-gray-800">
                   {Array(TOTAL_PIXELS).fill(null).map((_, index) => (
                     <div
                       key={index}
