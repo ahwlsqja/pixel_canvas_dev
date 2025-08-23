@@ -327,14 +327,10 @@ module pixel_art::canvas {
         recipient: address, 
         ctx: &mut TxContext
     ): OwnedCanvas {
-        // Canvas가 이전되었는지 확인
         assert!(canvas.is_transferred, ECanvasNotTransferred);
         assert!(option::is_some(&canvas.transferred_to), ECanvasNotTransferred);
-        
         let intended_recipient = *option::borrow(&canvas.transferred_to);
-        assert!(recipient == intended_recipient, ENotAuthorizedRecipient);
-        
-        // 새로운 Owned Canvas 생성
+        assert!(recipient == intended_recipient, ENotAuthorizedRecipient);  
         OwnedCanvas {
             id: object::new(ctx),
             original_canvas_id: object::id(canvas),
