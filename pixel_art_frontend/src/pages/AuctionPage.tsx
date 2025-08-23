@@ -463,7 +463,7 @@ export default function AuctionPage() {
                 >
                   {/* Preview */}
                   <div className="relative">
-                    <div className="grid grid-cols-5 grid-rows-5 h-48 bg-gray-800">
+                    <div className="grid grid-cols-8 grid-rows-8 aspect-square bg-gray-800">
                       {Array(TOTAL_PIXELS).fill(null).map((_, index) => (
                         <div
                           key={index}
@@ -610,7 +610,7 @@ export default function AuctionPage() {
 
                 {/* Canvas Preview */}
                 <div className="mb-6">
-                  <div className="grid grid-cols-5 grid-rows-5 h-32 bg-gray-800 rounded-lg mb-3">
+                  <div className="grid grid-cols-8 grid-rows-8 aspect-square bg-gray-800 rounded-lg mb-3">
                     {Array(TOTAL_PIXELS).fill(null).map((_, index) => (
                       <div
                         key={index}
