@@ -562,7 +562,7 @@ export default function AuctionPage() {
                       )}
                       {canvas.status === 'settled' && (
                         <button className="w-full border border-green-500 text-green-400 font-medium py-2 rounded-lg cursor-default">
-                          Canvas Owned
+                          {account && canvas.auctionWinner === account.address ? 'Canvas Owned' : 'Canvas Sold'}
                         </button>
                       )}
                       {canvas.status === 'completed' && (
