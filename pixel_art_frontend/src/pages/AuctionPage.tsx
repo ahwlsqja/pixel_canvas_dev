@@ -215,6 +215,86 @@ export default function AuctionPage() {
     setBidAmount('')
   }
 
+  const handleCreateTestCanvas = async () => {
+    setIsBidding(true)
+
+    try {
+      const tx = new Transaction()
+      
+      tx.moveCall({
+        target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::create_completed_canvas_for_testing`,
+        arguments: [
+          tx.pure.string('Test Canvas ' + Date.now()),
+          tx.pure.string('Test canvas for auction testing'),
+          tx.object('0x6'), // Clock object
+        ],
+      })
+
+      signAndExecute(
+        {
+          transaction: tx,
+        },
+        {
+          onSuccess: (result: any) => {
+            console.log('Test canvas created successfully:', result)
+            toast.success('Test canvas created successfully!')
+            // Refresh the canvas list to show new test canvas
+            fetchCompletedCanvases()
+          },
+          onError: (error: any) => {
+            console.error('Error creating test canvas:', error)
+            toast.error('Failed to create test canvas')
+          },
+        }
+      )
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('Failed to create test canvas')
+    } finally {
+      setIsBidding(false)
+    }
+  }
+
+  const handleSettleAuction = async (canvas: Canvas) => {
+    setIsBidding(true)
+
+    try {
+      const tx = new Transaction()
+      
+      tx.moveCall({
+        target: `${import.meta.env.VITE_PACKAGE_ID}::canvas::settle_auction`,
+        arguments: [
+          tx.object(canvas.id),
+          tx.object('0x6'), // Clock object
+        ],
+      })
+
+      signAndExecute(
+        {
+          transaction: tx,
+        },
+        {
+          onSuccess: (result: any) => {
+            console.log('Auction settled successfully:', result)
+            toast.success('Auction settled successfully!')
+            // Refresh the canvas list to show updated status
+            fetchCompletedCanvases()
+          },
+          onError: (error: any) => {
+            console.error('Error settling auction:', error)
+            console.error('Error details:', JSON.stringify(error, null, 2))
+            toast.error(`Failed to settle auction: ${error.message || 'Unknown error'}`)
+          },
+        }
+      )
+    } catch (error) {
+      console.error('Error:', error)
+      toast.error('Failed to settle auction')
+    } finally {
+      setIsBidding(false)
+    }
+  }
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'active': return 'text-sui-green'
@@ -238,9 +318,18 @@ export default function AuctionPage() {
       <div className="container mx-auto px-6 py-16">
         <div className="text-center mb-12">
           <h1 className="text-4xl font-bold text-white mb-4">Canvas Auction</h1>
-          <p className="text-gray-400 text-lg">
+          <p className="text-gray-400 text-lg mb-6">
             Bid on completed collaborative artworks
           </p>
+          
+          {/* Test Button */}
+          <button
+            onClick={handleCreateTestCanvas}
+            disabled={isBidding}
+            className="bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white font-medium px-6 py-3 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isBidding ? 'Creating...' : 'Create Test Canvas'}
+          </button>
         </div>
 
         {/* Loading State */}
@@ -342,12 +431,21 @@ export default function AuctionPage() {
 
                     {/* Action Button */}
                     <div className="mt-4">
-                      {canvas.status === 'auctioning' && (
+                      {canvas.status === 'auctioning' && canvas.timeLeft !== 'Ended' && (
                         <button 
                           onClick={() => handleBidClick(canvas)}
                           className="w-full bg-gradient-to-r from-sui-orange to-yellow-600 hover:from-yellow-600 hover:to-sui-orange text-white font-medium py-2 rounded-lg transition-all duration-200"
                         >
                           Place Bid
+                        </button>
+                      )}
+                      {canvas.status === 'auctioning' && canvas.timeLeft === 'Ended' && (
+                        <button 
+                          onClick={() => handleSettleAuction(canvas)}
+                          disabled={isBidding}
+                          className="w-full bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-medium py-2 rounded-lg transition-all duration-200 disabled:opacity-50"
+                        >
+                          {isBidding ? 'Settling...' : 'Settle Auction'}
                         </button>
                       )}
                       {canvas.status === 'completed' && (

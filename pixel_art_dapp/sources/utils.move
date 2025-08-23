@@ -297,8 +297,7 @@ module pixel_art::utils {
         1000000 // 임의의 테스트 타임스탬프
     }
 
-    #[test_only]
-    /// 테스트용 색상 배열 생성
+    /// 테스트용 색상 배열 생성 (개발용)
     public fun create_test_colors(painted_count: u32): vector<u32> {
         let mut colors = create_empty_colors();
         let mut i = 0;
